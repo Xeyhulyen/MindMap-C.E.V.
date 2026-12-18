@@ -16,12 +16,12 @@ BEGIN
     BEGIN
         BLOCK "080404b0"
         BEGIN
-            VALUE "CompanyName", "MindMap Builder"
-            VALUE "FileDescription", "MindMap Builder - mind map editor"
+            VALUE "CompanyName", "MindMapC.E.V."
+            VALUE "FileDescription", "MindMapC.E.V. - mind map editor"
             VALUE "FileVersion", "1.0.0.0"
-            VALUE "InternalName", "MindMapBuilder"
-            VALUE "OriginalFilename", "MindMapBuilder.exe"
-            VALUE "ProductName", "MindMap Builder"
+            VALUE "InternalName", "MindMapC.E.V."
+            VALUE "OriginalFilename", "MindMapC.E.V.exe"
+            VALUE "ProductName", "MindMapC.E.V."
             VALUE "ProductVersion", "1.0.0.0"
         END
     END

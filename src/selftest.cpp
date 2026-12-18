@@ -418,7 +418,7 @@ void TestLinks() {
 int main() {
     SetConsoleOutputCP(CP_UTF8);
     setvbuf(stdout, nullptr, _IONBF, 0);
-    std::printf("MindMap Builder 自测\n");
+    std::printf("MindMapC.E.V. 自测\n");
     std::printf("====================\n");
 
     TestJson();

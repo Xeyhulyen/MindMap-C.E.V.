@@ -772,7 +772,13 @@ void VersionStore::Bind(const Document& doc) {
 
     // 数据目录不可写时（例如受限账户 / 沙箱），退回工作目录下的历史文件夹
     std::wstring root = JoinPath(baseDir, L"versions");
-    if (!EnsureDir(root)) {
+    bool writable = EnsureDir(root);
+    if (writable) {
+        std::wstring probe = JoinPath(root, L".write-probe-" + std::to_wstring(GetCurrentProcessId()));
+        writable = WriteTextFile(probe, L"ok", nullptr);
+        if (writable) ::DeleteFileW(probe.c_str());
+    }
+    if (!writable) {
         std::wstring alt = AbsolutePath(L".mindmap-history");
         if (EnsureDir(alt)) baseDir = alt;
     }

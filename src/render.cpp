@@ -1244,7 +1244,7 @@ void DrawHeader(Graphics& g, const App& a, const Chrome& c) {
         g.FillEllipse(&wb, p2.X - 2.4f * d, p2.Y - 2.4f * d, 4.8f * d, 4.8f * d);
     }
 
-    DrawTextStr(g, L"MindMap Builder", 14.5f * d, true, t.text,
+    DrawTextStr(g, L"MindMapC.E.V.", 14.5f * d, true, t.text,
                 RectF(c.brandText.X, c.brandText.Y, c.brandText.Width, c.brandText.Height));
 
     // 文档名胶囊

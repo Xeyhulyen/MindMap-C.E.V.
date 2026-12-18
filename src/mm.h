@@ -1,5 +1,5 @@
 // ============================================================================
-//  MindMap Builder —— Windows 原生思维导图编辑器
+//  MindMapC.E.V. —— Windows 原生思维导图编辑器
 //  技术栈：C++20 / Win32 / GDI+（无第三方依赖）
 //  模块：JSON、文档模型、自动布局、撤销栈、历史版本库、渲染、交互
 // ============================================================================
@@ -410,11 +410,9 @@ struct App {
     int hoverLinkHandle = 0;   // 0 无 / 1 起点切线 / 2 终点切线
     int dragLinkHandle = 0;
     int dragLinkId = 0;
-    bool linkCurveUndo = false;
     int hoverEdgeHandle = 0;   // 父子分支连线手柄
     int dragEdgeHandle = 0;
     int dragEdgeChildId = 0;
-    bool edgeCurveUndo = false;
 
     // 节点内联编辑
     HWND edit = nullptr;

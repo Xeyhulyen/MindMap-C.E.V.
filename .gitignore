@@ -1,0 +1,21 @@
+# 构建中间产物
+build/*.obj
+build/*.res
+build/app-obj/
+build/test-obj/
+build/test-data/
+build/smoke*/
+build/*.log
+build/*.txt
+build/*.exe
+build/*.pdb
+build/*.ilk
+build/*.exp
+build/*.lib
+
+# 受限环境下自动回退的历史版本目录
+.mindmap-history/
+
+# VS / 编辑器
+.vs/
+*.user

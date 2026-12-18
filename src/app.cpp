@@ -835,7 +835,7 @@ bool ConfirmDiscard(App& a) {
     CommitEdit(a, false);
     std::wstring name = a.doc.path.empty() ? a.doc.title : FileName(a.doc.path);
     std::wstring msg = L"「" + name + L"」有未保存的更改，要保存吗？";
-    int r = MessageBoxW(a.hwnd, msg.c_str(), L"思维导图", MB_YESNOCANCEL | MB_ICONWARNING);
+    int r = MessageBoxW(a.hwnd, msg.c_str(), L"MindMapC.E.V.", MB_YESNOCANCEL | MB_ICONWARNING);
     if (r == IDYES) return SaveDocument(a, false);
     if (r == IDNO) return true;
     return false;
@@ -858,7 +858,7 @@ bool SaveDocument(App& a, bool saveAs) {
         ofn.lpstrFile = buf;
         ofn.nMaxFile = MAX_PATH * 2;
         ofn.lpstrDefExt = L"json";
-        ofn.lpstrTitle = L"保存思维导图";
+        ofn.lpstrTitle = L"保存 MindMapC.E.V. 文件";
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
         if (!GetSaveFileNameW(&ofn)) return false;
         path = buf;
@@ -932,7 +932,7 @@ bool OpenDocument(App& a) {
     ofn.lpstrFile = buf;
     ofn.nMaxFile = MAX_PATH * 2;
     ofn.lpstrDefExt = L"json";
-    ofn.lpstrTitle = L"打开思维导图";
+    ofn.lpstrTitle = L"打开 MindMapC.E.V. 文件";
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     if (!GetOpenFileNameW(&ofn)) return false;
     return LoadFile(a, buf);
@@ -1002,7 +1002,7 @@ void UpdateTitle(App& a) {
     if (!a.hwnd) return;
     std::wstring name = a.doc.path.empty() ? L"未命名" : FileName(a.doc.path);
     if (name.empty()) name = L"未命名";
-    std::wstring t = (a.doc.dirty ? L"● " : L"") + name + L" — 思维导图";
+    std::wstring t = (a.doc.dirty ? L"● " : L"") + name + L" — MindMapC.E.V.";
     SetWindowTextW(a.hwnd, t.c_str());
 }
 
@@ -1900,7 +1900,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                         if (!a->dragMoved) {
                             a->dragMoved = true;
                             BeginUndo(*a, L"调整分支连线曲度");
-                            a->edgeCurveUndo = true;
                             if (!child->customEdge) {
                                 EdgeGeom eg = ComputeEdgeGeom(*a, child, a->dpi);
                                 View v = MakeView(*a);
@@ -1954,7 +1953,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                     if (!a->dragMoved) {
                         a->dragMoved = true;
                         BeginUndo(*a, L"调整连线曲度");
-                        a->linkCurveUndo = true;
                         if (!link->customCurve) {
                             LinkGeom gm = ComputeLinkGeom(*a, *link, a->dpi);
                             View v = MakeView(*a);
@@ -2305,7 +2303,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 a->dragLinkId = link->id;
                 a->dragMoved = false;
                 a->dragAnchor = pt;
-                a->linkCurveUndo = false;
                 LinkGeom gm = ComputeLinkGeom(*a, *link, a->dpi);
                 a->dragLinkHandle = NearestCurveT(gm, p) < 0.5f ? 1 : 2;
                 SetCapture(hwnd);
@@ -2385,7 +2382,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 a->dragEdgeChildId = edgeChild->id;
                 a->dragEdgeHandle = edgeT < 0.5f ? 1 : 2;
                 a->dragMoved = false;
-                a->edgeCurveUndo = false;
                 a->dragAnchor = pt;
                 SetCapture(hwnd);
                 a->statusHint = L"拖动曲线或圆点调整上下级连线曲度";
@@ -2451,7 +2447,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 a->dragMode = 0;
                 a->dragEdgeHandle = 0;
                 a->dragEdgeChildId = 0;
-                a->edgeCurveUndo = false;
                 a->dragMoved = false;
                 ReleaseCapture();
                 Invalidate(*a);
@@ -2462,7 +2457,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 a->dragMode = 0;
                 a->dragLinkHandle = 0;
                 a->dragLinkId = 0;
-                a->linkCurveUndo = false;
                 a->dragMoved = false;
                 ReleaseCapture();
                 Invalidate(*a);

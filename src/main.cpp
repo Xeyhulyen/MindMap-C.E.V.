@@ -175,7 +175,7 @@ Node* FindByText(Document& doc, const std::wstring& text) {
 bool RunSmoke(App& a, const std::wstring& dir, std::wstring* outLog) {
     EnsureDir(dir);
     Smoke s;
-    s.log = L"MindMap Builder 冒烟测试（真实交互链路）\n=====================================\n";
+    s.log = L"MindMapC.E.V. 冒烟测试（真实交互链路）\n=====================================\n";
 
     BuildDemo(a.doc);
     a.versions.Bind(a.doc);
@@ -645,7 +645,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int nCmdShow) {
     Gdiplus::GdiplusStartupInput gsi;
     ULONG_PTR token = 0;
     if (Gdiplus::GdiplusStartup(&token, &gsi, nullptr) != Gdiplus::Ok) {
-        MessageBoxW(nullptr, L"GDI+ 初始化失败，无法启动。", L"思维导图", MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr, L"GDI+ 初始化失败，无法启动。", L"MindMapC.E.V.", MB_OK | MB_ICONERROR);
         return 1;
     }
 
@@ -683,7 +683,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int nCmdShow) {
     int posX = std::max(0, (screenW - winW) / 2);
     int posY = std::max(0, (screenH - winH) / 2);
 
-    HWND hwnd = CreateWindowExW(0, L"MindMapBuilderWindow", L"思维导图", WS_OVERLAPPEDWINDOW,
+    HWND hwnd = CreateWindowExW(0, L"MindMapBuilderWindow", L"MindMapC.E.V.", WS_OVERLAPPEDWINDOW,
                                 posX, posY, winW, winH, nullptr, nullptr, inst, nullptr);
     if (!hwnd) {
         Gdiplus::GdiplusShutdown(token);

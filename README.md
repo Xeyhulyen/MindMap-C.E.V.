@@ -1,4 +1,4 @@
-# MindMap Builder · Windows 原生思维导图编辑器
+# MindMapC.E.V. · Windows 原生思维导图编辑器
 
 用 **C++20 + Win32 + GDI+** 从零实现的思维导图编辑器。单个 `.exe`（静态链接 VC 运行库），
 不依赖 Qt / Electron / .NET 等任何第三方运行时，双击即用。支持多中心主题、可备注的任意节点连线、
@@ -35,7 +35,7 @@
 ### 直接运行
 
 ```text
-build\MindMapBuilder.exe
+build\MindMapC.E.V.exe
 ```
 
 或双击 `run.bat`。程序已静态链接运行库，只需系统自带的 `user32/gdi32/gdiplus/shell32/comdlg32`。
@@ -53,9 +53,11 @@ run.bat        :: 启动
 构建产物：
 
 ```text
-build\MindMapBuilder.exe   主程序
+build\MindMapC.E.V.exe   主程序
 build\selftest.exe         单元自测（控制台）
 ```
+
+> **名称与兼容性**：前台名称已改为 **MindMapC.E.V.**（标题栏、应用界面、版本信息与 `build\MindMapC.E.V.exe`）；数据目录 `%LOCALAPPDATA%\MindMapBuilder`、JSON 的 `app` 字段和窗口类名仍保留 `MindMapBuilder`，以保证旧版本历史、自动恢复与已有 JSON 文件继续可用。
 
 > `build.bat` 只是入口，实际逻辑在 `build.ps1`（避免批处理解析 `Program Files (x86)` 括号路径时出错）。
 > 编译参数：`/std:c++20 /EHsc /MT /O2 /utf-8`，源码为 UTF-8。
@@ -270,6 +272,8 @@ src/
   selftest.cpp 94 项单元自测
   app.manifest Per-Monitor V2 DPI、Common Controls v6、UTF-8 活动代码页
   app.rc       图标与版本信息
+  app.ico      应用图标（多尺寸）
+  app-256.png  图标源图
 build.bat / build.ps1 / run.bat / test.bat
 docs/          界面截图
 samples/       示例导图 JSON
@@ -280,7 +284,12 @@ tools/         图标生成脚本（Pillow）
 
 - **布局**：先按字号/换行宽度量出每个节点的盒子，再自底向上计算子树纵向占用（`contentH`），
   根节点子分支按高度贪心分配到左右两侧，最后逐层堆叠并让父节点垂直居中对齐子节点区间。
+  自动布局完成后叠加各节点的手动拖动偏移，并沿子树累加，因此拖动父节点会带动整棵子树。
   节点尺寸与文本使用同一套 GDI+ 度量函数，保证绘制与换行一致。
+- **连线曲度**：自由箭头与父子分支连线均为三次贝塞尔；自由箭头的控制点偏移存于 `links[].curve`，
+  分支连线的控制点偏移存于子节点的 `edge`。两端切线手柄可直接拖动；未手动设置时使用自动避让/自动曲线。
+- **可写性探测**：历史版本库绑定数据目录时会实际写入并删除探针文件，若 `%LOCALAPPDATA%\MindMapBuilder` 不可写，
+  自动回退到工作目录下的 `.mindmap-history`，避免受限环境丢失版本记录。
 - **渲染**：全部自绘（无 Win32 控件外观依赖），双缓冲 + GDI+ 抗锯齿；图标为矢量路径绘制，
   不依赖图标字体；文本按缩放比例实时创建缓存字体，缩放过小时自动隐藏文字以保证流畅。
 - **撤销**：保存文档 JSON 快照，天然覆盖任意结构变更，避免命令模式遗漏状态；撤销/重做会同时恢复选中节点。
@@ -300,13 +309,13 @@ test.bat          :: 94 项单元测试：JSON、模型、布局、撤销、搜�
 
 ```bat
 :: 真实交互冒烟：命令、内联编辑、撤销重做、搜索、复制粘贴、任意层级添加、升级/降级、Delete 删除、JSON 往返、PNG 导出、历史版本（73 项）
-build\MindMapBuilder.exe --smoke build\smoke
+build\MindMapC.E.V.exe --smoke build\smoke
 
 :: 渲染截图（同时验证整条绘制链路）
-build\MindMapBuilder.exe --demo --shot build\shot.png --size 1440x900
-build\MindMapBuilder.exe --demo --shot build\shot-search.png --find 设计
-build\MindMapBuilder.exe --demo --shot build\shot-help.png --panel shortcuts
-build\MindMapBuilder.exe --demo --shot build\shot-history.png --panel history
+build\MindMapC.E.V.exe --demo --shot build\shot.png --size 1440x900
+build\MindMapC.E.V.exe --demo --shot build\shot-search.png --find 设计
+build\MindMapC.E.V.exe --demo --shot build\shot-help.png --panel shortcuts
+build\MindMapC.E.V.exe --demo --shot build\shot-history.png --panel history
 ```
 
 命令行参数：
@@ -318,6 +327,8 @@ build\MindMapBuilder.exe --demo --shot build\shot-history.png --panel history
 | `--shot <png>` | 渲染一帧到 PNG 后退出 |
 | `--panel history\|shortcuts` | 截图时展开对应面板 |
 | `--size 1440x900` | 截图客户端尺寸 |
+| `--select-link` | 截图时选中第一条自由箭头（展示曲度手柄） |
+| `--select-node <文字>` | 截图时选中指定文字的节点（展示分支连线手柄） |
 | `--smoke <目录>` | 跑冒烟测试，结果写入 `smoke-result.txt` |
 | `--save-json <文件>` | 以无界面方式保存 JSON |
 | `--export-png <文件>` | 以无界面方式导出 2× PNG |
@@ -329,7 +340,6 @@ build\MindMapBuilder.exe --demo --shot build\shot-history.png --panel history
 
 ## 八、已知限制
 
-- 采用**自动布局**：拖动节点改变的是父子关系，节点坐标由布局算法决定，不支持自由摆放。
 - 采用自动布局 + 手动拖动偏移：任何节点都可以自由拖动，但密集图中可能与相邻节点重叠；右键「重置节点位置（自动排列）」可恢复。多个中心默认纵向排列，中心之间不能互相嵌套（可用「升级 / 降级」调整普通节点层级）。
 - 双击空白处按**最近节点**判断归属；节点很密时可先放大视图再双击，或直接用 `Tab` / `Ctrl+Enter` 指定父节点。
 - 自由箭头与上下级分支连线都是三次贝塞尔曲线：默认走自动曲线；手动拖动两端切线手柄后改由你控制曲度，分支线不再自动避让节点。密集图中曲线与备注仍可能靠近，可重置曲度、改备注或换色来缓解。

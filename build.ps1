@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# 构建 MindMap Builder（找到 MSVC 后依次编译应用与自测程序）
+# 构建 MindMapC.E.V.（找到 MSVC 后依次编译应用与自测程序）
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 
@@ -44,7 +44,7 @@ Write-Host '[2/3] 编译资源与应用...'
 $appBody = 'rc /nologo /c 65001 /fo build\app.res src\app.rc && ' +
     'cl /nologo /std:c++20 /EHsc /MT /O2 /W3 /utf-8 /DUNICODE /D_UNICODE /I src ' +
     'src\json.cpp src\model.cpp src\render.cpp src\app.cpp src\main.cpp build\app.res ' +
-    '/Fe:build\MindMapBuilder.exe /Fo:build\app-obj\ ' +
+    '/Fe:build\MindMapC.E.V.exe /Fo:build\app-obj\ ' +
     '/link /SUBSYSTEM:WINDOWS /MANIFEST:NO user32.lib gdi32.lib gdiplus.lib shell32.lib ' +
     'comdlg32.lib ole32.lib shlwapi.lib comctl32.lib'
 Invoke-Msvc -Body $appBody -Label '应用编译'
@@ -56,7 +56,7 @@ $testBody = 'cl /nologo /std:c++20 /EHsc /MT /O2 /utf-8 /DUNICODE /D_UNICODE /I 
 Invoke-Msvc -Body $testBody -Label '自测程序编译'
 
 Write-Host ''
-Write-Host '构建完成：build\MindMapBuilder.exe' -ForegroundColor Green
+Write-Host '构建完成：build\MindMapC.E.V.exe' -ForegroundColor Green
 Write-Host '运行测试：test.bat'
 Write-Host '启动应用：run.bat'
 exit 0
