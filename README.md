@@ -1,6 +1,6 @@
-# MindMapC.E.V. · Windows 原生思维导图编辑器
+# MindMapC.E.V.（MindMap creator editor and viewer） · Windows 原生思维导图编辑器
 
-用 **C++20 + Win32 + GDI+** 从零实现的思维导图编辑器。单个 `.exe`（静态链接 VC 运行库），
+用 **C++20 + Win32 + GDI+** 从零实现的思维导图编辑器同时支持GCC和MSVC两种编译内核。单个 `.exe`（静态链接 VC 运行库），
 不依赖 Qt / Electron / .NET 等任何第三方运行时，双击即用。支持多中心主题、可备注的任意节点连线、
 自动布局、搜索定位、撤销重做、小地图与历史版本。
 
