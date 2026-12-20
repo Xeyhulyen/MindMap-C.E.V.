@@ -2,6 +2,8 @@
 //  窗口、交互、命令、文件、历史版本
 // ============================================================================
 #include "mm.h"
+#include "image_api.h"
+#include "extension_host.h"
 
 #include <commctrl.h>
 #include <commdlg.h>
@@ -41,6 +43,7 @@ enum MenuId {
     MDuplicate,
     MColor,
     MExport,
+    MImportImage,
     MStartLink,
     MAddCenter,
     MMakeCenter,
@@ -143,7 +146,7 @@ void LayoutLinkEditor(App& a) {
     if (!a.editingLinkId || !a.edit) return;
     Link* link = a.doc.LinkById(a.editingLinkId);
     if (!link) return;
-    LinkGeom gm = ComputeLinkGeom(a, *link, a.dpi);
+    LinkGeom gm = ComputeLinkGeom(a, *link, MakeView(a).s);
     Chrome c = ComputeChrome(a);
 
     float w = std::max(gm.label.Width + 24 * a.dpi, 190 * a.dpi);
@@ -173,9 +176,11 @@ void CommitLinkEdit(App& a, bool cancel) {
 
     Link* link = a.doc.LinkById(id);
     if (link && !cancel && text != link->label) {
+        std::wstring oldText = link->label;
         BeginUndo(a, L"编辑连线备注");
         link->label = text;
         a.doc.Touch();
+        ExtensionHost_OnEditCommitted(a, 0, id, false, oldText, text);
     }
     a.statusHint.clear();
     if (GetFocus() == a.edit) SetFocus(a.hwnd);
@@ -290,6 +295,22 @@ std::unique_ptr<Node> CloneTree(const Node* src, Document& doc) {
     n->color = src->color;
     n->depth = src->depth;
     n->leftSide = src->leftSide;
+    // 手动布局偏移与分支连线曲度（持久化字段，见 NodeToJson "ox/oy/edge"）
+    n->offsetX = src->offsetX;
+    n->offsetY = src->offsetY;
+    n->customEdge = src->customEdge;
+    n->e1x = src->e1x;
+    n->e1y = src->e1y;
+    n->e2x = src->e2x;
+    n->e2y = src->e2y;
+    // 图片节点：复制/粘贴与 Ctrl+D 必须保留内嵌图片数据与尺寸
+    n->imageBase64 = src->imageBase64;
+    n->imageName = src->imageName;
+    n->imageFormat = src->imageFormat;
+    n->imageW = src->imageW;
+    n->imageH = src->imageH;
+    n->imageDispW = src->imageDispW;
+    n->imageDispH = src->imageDispH;
     for (const auto& c : src->children) {
         auto child = CloneTree(c.get(), doc);
         child->parent = n.get();
@@ -469,10 +490,13 @@ static float NearestCurveT(const LinkGeom& gm, PointF screen) {
 
 Link* HitTestLink(const App& a, PointF screen) {
     float thresh = 6.0f * a.dpi;
+    float ui = MakeView(a).s;
     for (auto it = a.doc.links.rbegin(); it != a.doc.links.rend(); ++it) {
-        LinkGeom gm = ComputeLinkGeom(a, *it, a.dpi);
+        LinkGeom gm = ComputeLinkGeom(a, *it, ui);
         if (!gm.visible) continue;
-        if (gm.label.Width >= 20 * a.dpi && gm.label.Contains(screen)) return const_cast<Link*>(&*it);
+        // 标签在低缩放下会隐藏；只有实际绘制时才把标签区域作为命中区
+        if (11.5f * ui >= 7.0f && gm.label.Width >= 20 * ui && gm.label.Contains(screen))
+            return const_cast<Link*>(&*it);
         for (int i = 1; i < 28; ++i) {
             PointF p = EvalBezier(gm.p0, gm.c1, gm.c2, gm.p1, i / 28.0f);
             float dx = p.X - screen.X, dy = p.Y - screen.Y;
@@ -663,6 +687,7 @@ void CommitEdit(App& a, bool cancel) {
             a.doc.Touch();
             Relayout(a);
             SelectNode(a, n->id, true);
+            ExtensionHost_OnEditCommitted(a, n->id, 0, isNew, before, text);
         }
     }
 
@@ -758,6 +783,7 @@ void MarkDirty(App& a) {
     a.doc.dirty = true;
     a.doc.updatedAt = FormatStamp(NowMs());
     UpdateTitle(a);
+    ExtensionHost_NotifyDocumentChanged(a);   // 扩展作用域内首次写入由扩展事务提交时入队
 }
 
 void BeginUndo(App& a, const std::wstring& label) {
@@ -865,10 +891,13 @@ bool SaveDocument(App& a, bool saveAs) {
     }
 
     SyncViewToDoc(a);
+    // 路径确定后、写出前：DOCUMENT_BEFORE_SAVE 可否决（否决则不写文件、不触发 AFTER_SAVE）
+    if (!ExtensionHost_OnBeforeSave(a, path)) return false;
     a.doc.path = path;
     a.doc.title = FileStem(path);
     std::wstring err;
     if (!WriteTextFile(path, a.doc.ToJson(true), &err)) {
+        ExtensionHost_OnAfterSave(a, path, false);
         MessageBoxW(a.hwnd, err.c_str(), L"保存失败", MB_OK | MB_ICONERROR);
         return false;
     }
@@ -882,6 +911,7 @@ bool SaveDocument(App& a, bool saveAs) {
     a.lastAutosave = NowMs();
     SetToast(a, wasDirty ? L"已保存 · 已生成历史版本" : L"已保存");
     Invalidate(a);
+    ExtensionHost_OnAfterSave(a, path, true);
     return true;
 }
 
@@ -919,6 +949,8 @@ bool LoadFile(App& a, const std::wstring& path) {
     UpdateTitle(a);
     SetToast(a, L"已打开 " + FileName(path));
     Invalidate(a);
+    ExtensionHost_OnAfterOpen(a, path, MM_EXT_OPEN_FILE);
+    ExtensionHost_NotifyDocumentChanged(a, MM_EXT_CHANGE_OPEN);
     return true;
 }
 
@@ -961,6 +993,8 @@ bool NewDocument(App& a) {
     UpdateTitle(a);
     SetToast(a, L"已新建空白导图");
     Invalidate(a);
+    ExtensionHost_OnAfterOpen(a, L"", MM_EXT_OPEN_NEW);
+    ExtensionHost_NotifyDocumentChanged(a, MM_EXT_CHANGE_OPEN);
     return true;
 }
 
@@ -1017,6 +1051,56 @@ void SetToast(App& a, const std::wstring& text, int ms) {
     a.toastStart = GetTickCount64();
     a.toastEnd = a.toastStart + (ULONGLONG)std::max(ms, 600);
     Invalidate(a);
+}
+
+// 把图片导入为“图片节点”：挂在当前选中节点下（没有节点时挂到根节点），
+// 图片数据统一由 image_api 转为内嵌 PNG Base64。
+bool ImportImageFromPath(App& a, const std::wstring& path) {
+    if (!ImageApi_IsSupportedFile(path)) {
+        MessageBoxW(a.hwnd, L"仅支持导入 PNG、JPEG（.jpg/.jpeg）和 SVG 图片。", L"导入图片",
+                    MB_OK | MB_ICONWARNING);
+        return false;
+    }
+    ImageImportData img;
+    std::wstring err;
+    if (!ImageApi_ImportFile(path, &img, &err)) {
+        MessageBoxW(a.hwnd, (L"无法导入图片：\n" + (err.empty() ? path : err)).c_str(), L"导入图片失败",
+                    MB_OK | MB_ICONERROR);
+        return false;
+    }
+    CommitEdit(a, false);
+    BeginUndo(a, L"导入图片");
+    Node* parent = a.doc.NodeById(a.selectedId);
+    if (!parent) parent = a.doc.Root();
+    if (!parent) parent = a.doc.AddCenter(img.name);
+    if (parent->collapsed) parent->collapsed = false;
+    std::wstring caption = img.name.empty() ? L"图片" : img.name;
+    if (caption.size() > 40) caption = Ellipsize(caption, 40);
+    Node* node = a.doc.AddChild(parent, caption);
+    if (!node) {
+        a.undo.undos.pop_back();
+        return false;
+    }
+    node->imageBase64 = std::move(img.pngBase64);
+    node->imageName = img.name;
+    node->imageFormat = img.format;
+    node->imageW = img.width;
+    node->imageH = img.height;
+    a.doc.Touch();
+    a.selectedId = node->id;
+    a.selectedLinkId = 0;
+    Relayout(a);
+    EnsureVisible(a, node, true);
+    UpdateTitle(a);
+    SetToast(a, L"已导入图片「" + Ellipsize(img.name, 18) + L"」");
+    Invalidate(a);
+    return true;
+}
+
+bool ImportImageInteractive(App& a) {
+    std::wstring path;
+    if (!ImageApi_PickFile(a.hwnd, &path)) return false;
+    return ImportImageFromPath(a, path);
 }
 
 // ---------------------------------------------------------------------------
@@ -1210,7 +1294,9 @@ void CopySelected(App& a) {
     Document tmp;
     tmp.centers.clear();
     auto copy = CloneTree(n, tmp);
-    copy->parent = nullptr;
+    // 保留根节点自己的分支曲度：NodeToJson 仅在 parent != nullptr 时写 "edge"。
+    // tmp 只用于生成剪贴板 JSON，不参与遍历/布局；该 parent 指针不会在 tmp 内被解引用。
+    copy->parent = n->parent;
     tmp.centers.push_back(std::move(copy));
     tmp.nextId = a.doc.nextId;
     a.clipboardJson = tmp.ToJson(false);
@@ -1229,6 +1315,27 @@ void PasteBranch(App& a) {
         SetToast(a, L"剪贴板内容已失效");
         return;
     }
+    // 中心主题的 JSON 反序列化（CenterFromJson）不读取 "edge"；剪贴板根节点实际是某个分支，
+    // 这里从剪贴板 JSON 取回它的分支曲度，粘贴时恢复到新根节点上。
+    bool rootEdge = false;
+    float re1x = 0, re1y = 0, re2x = 0, re2y = 0;
+    {
+        Json cj;
+        if (JsonRead(a.clipboardJson, cj, nullptr) && cj.IsObj()) {
+            const Json* rootJ = nullptr;
+            if (const Json* cs = cj.Get(L"centers"); cs && cs->IsArr() && !cs->arr.empty()) rootJ = &cs->arr[0];
+            else rootJ = cj.Get(L"root");
+            if (rootJ) {
+                if (const Json* edge = rootJ->Get(L"edge"); edge && edge->IsObj()) {
+                    rootEdge = true;
+                    re1x = (float)edge->NumOr(L"t1x", 0.0);
+                    re1y = (float)edge->NumOr(L"t1y", 0.0);
+                    re2x = (float)edge->NumOr(L"t2x", 0.0);
+                    re2y = (float)edge->NumOr(L"t2y", 0.0);
+                }
+            }
+        }
+    }
     Node* parent = a.doc.NodeById(a.selectedId);
     if (!parent) parent = a.doc.Root();
     if (!parent) return;
@@ -1236,6 +1343,13 @@ void PasteBranch(App& a) {
     if (parent->collapsed) parent->collapsed = false;
     auto clone = CloneTree(tmp.Root(), a.doc);
     Node* added = clone.get();
+    if (rootEdge) {
+        clone->customEdge = true;
+        clone->e1x = re1x;
+        clone->e1y = re1y;
+        clone->e2x = re2x;
+        clone->e2y = re2y;
+    }
     clone->parent = parent;
     parent->children.push_back(std::move(clone));
     a.doc.Touch();
@@ -1356,6 +1470,9 @@ void AddNodeAtLevel(App& a, int level) {
 void Command(App& a, Cmd cmd) {
     if (cmd == Cmd::None) return;
     if (cmd != Cmd::EditNode) CommitEdit(a, false);
+    // 扩展 Hook：COMMAND_BEFORE 在提交编辑后、分发前；可否决。Extensions 为纯 UI 入口，不派发。
+    const bool extHookable = cmd != Cmd::Extensions;
+    if (extHookable && !ExtensionHost_OnBeforeCommand(a, cmd)) return;
     Chrome c = ComputeChrome(a);
     PointF center(c.canvas.X + c.canvas.Width / 2, c.canvas.Y + c.canvas.Height / 2);
 
@@ -1367,6 +1484,7 @@ void Command(App& a, Cmd cmd) {
         case Cmd::ImportJson: OpenDocument(a); break;
         case Cmd::ExportPng: ExportPng(a, false); break;
         case Cmd::ExportClipboard: ExportPng(a, true); break;
+        case Cmd::ImportImage: ImportImageInteractive(a); break;
         case Cmd::Undo: DoUndo(a); break;
         case Cmd::Redo: DoRedo(a); break;
         case Cmd::ZoomIn: ZoomAt(a, center, a.scale * 1.25f, true); break;
@@ -1477,6 +1595,7 @@ void Command(App& a, Cmd cmd) {
         case Cmd::FocusSearch: FocusSearch(a); break;
         default: break;
     }
+    if (extHookable) ExtensionHost_OnAfterCommand(a, cmd);
 }
 
 // ---------------------------------------------------------------------------
@@ -1584,13 +1703,17 @@ void ShowCanvasMenu(App& a, POINT screen) {
     AppendMenuW(menu, MF_STRING, MAddCenter, L"新建中心主题\tCtrl+Shift+N");
     AppendMenuW(menu, MF_STRING | (a.clipboardJson.empty() ? MF_GRAYED : 0), MPaste,
                 L"粘贴分支\tCtrl+V");
+    AppendMenuW(menu, MF_STRING, MImportImage, L"导入图片…\tCtrl+Shift+I");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING | (a.linkMode ? MF_CHECKED : 0), MStartLink, L"连线模式\tL");
+    ExtensionHost_AppendContextMenu(a, menu);
     int cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, screen.x, screen.y, 0, a.hwnd, nullptr);
     DestroyMenu(menu);
+    if (ExtensionHost_HandleMenuCommand(a, cmd)) return;
     switch (cmd) {
         case MAddCenter: Command(a, Cmd::AddCenter); break;
         case MPaste: Command(a, Cmd::Paste); break;
+        case MImportImage: Command(a, Cmd::ImportImage); break;
         case MStartLink: Command(a, Cmd::LinkMode); break;
         default: break;
     }
@@ -1649,10 +1772,13 @@ void ShowContextMenu(App& a, POINT screen) {
     AppendMenuW(menu, MF_STRING | (notCenter ? 0 : MF_GRAYED), MDuplicate, L"复制整个分支\tCtrl+D");
     AppendMenuW(menu, MF_STRING | (hasNode ? 0 : MF_GRAYED), MColor, L"切换分支配色\tCtrl+Shift+C");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, MImportImage, L"导入图片…\tCtrl+Shift+I");
     AppendMenuW(menu, MF_STRING, MExport, L"导出为 PNG 图片…\tCtrl+E");
 
+    ExtensionHost_AppendContextMenu(a, menu);
     int cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, screen.x, screen.y, 0, a.hwnd, nullptr);
     DestroyMenu(menu);
+    if (ExtensionHost_HandleMenuCommand(a, cmd)) return;
     switch (cmd) {
         case MAddChild: Command(a, Cmd::AddChild); break;
         case MAddSibling: Command(a, Cmd::AddSibling); break;
@@ -1667,6 +1793,7 @@ void ShowContextMenu(App& a, POINT screen) {
         case MPaste: Command(a, Cmd::Paste); break;
         case MDuplicate: Command(a, Cmd::Duplicate); break;
         case MColor: Command(a, Cmd::ColorCycle); break;
+        case MImportImage: Command(a, Cmd::ImportImage); break;
         case MExport: Command(a, Cmd::ExportPng); break;
         case MStartLink:
             if (Node* sel = a.doc.NodeById(a.selectedId)) {
@@ -1778,6 +1905,8 @@ void Initialize(App& a, HINSTANCE inst, HWND hwnd) {
 }
 
 void Shutdown(App& a) {
+    // 先关闸并卸载扩展（APP_SHUTDOWN → 逆序 deactivate → FreeLibrary），再释放 UI 资源
+    ExtensionHost_UnloadAll(a);
     if (a.hwnd) {
         KillTimer(a.hwnd, kTimerTick);
         KillTimer(a.hwnd, kTimerAuto);
@@ -2228,6 +2357,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                         POINT sp{(LONG)b.rect.X, (LONG)(b.rect.Y + b.rect.Height + 2)};
                         ClientToScreen(hwnd, &sp);
                         ShowAddLevelMenu(*a, sp);
+                    } else if (b.cmd == Cmd::Extensions) {
+                        POINT sp{(LONG)b.rect.X, (LONG)(b.rect.Y + b.rect.Height + 2)};
+                        ClientToScreen(hwnd, &sp);
+                        ExtensionHost_ShowMenu(*a, sp);
                     } else {
                         Command(*a, b.cmd);
                     }
@@ -2608,9 +2741,22 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             return 0;
         }
 
+        case MM_EXTENSION_WM_DISPATCH:
+            // CHANGED 合并派发 + post_to_ui 队列（扩展宿主投递，等价于下一 UI 队列轮次）
+            ExtensionHost_Pump(*a);
+            return 0;
+
         case WM_KEYDOWN: {
             bool ctrl = CtrlDown();
             bool shift = ShiftDown();
+            // 扩展快捷键优先匹配：与内置保留键不冲突（注册时已拒绝），且仅主窗有焦点、
+            // 无覆盖层/内联编辑、非自动重复、Alt/Win 未按下时生效；禁用项不消费按键。
+            if (!a->showHistory && !a->showShortcuts && !a->editingId && !a->editingLinkId &&
+                (lParam & (1LL << 30)) == 0 && GetFocus() == hwnd && !AltDown() &&
+                !(GetKeyState(VK_LWIN) & 0x8000) && !(GetKeyState(VK_RWIN) & 0x8000) &&
+                ExtensionHost_TryShortcut(*a, (int)wParam, ctrl, shift)) {
+                return 0;
+            }
             switch (wParam) {
                 case VK_F1:
                     Command(*a, Cmd::Shortcuts);
@@ -2695,6 +2841,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                     case 'O': Command(*a, Cmd::Open); return 0;
                     case 'S': Command(*a, shift ? Cmd::SaveAs : Cmd::Save); return 0;
                     case 'E': Command(*a, shift ? Cmd::ExportClipboard : Cmd::ExportPng); return 0;
+                    case 'I':
+                        if (shift) Command(*a, Cmd::ImportImage);
+                        return 0;
                     case 'Z': Command(*a, shift ? Cmd::Redo : Cmd::Undo); return 0;
                     case 'Y': Command(*a, Cmd::Redo); return 0;
                     case 'C': Command(*a, shift ? Cmd::ColorCycle : Cmd::Copy); return 0;
@@ -2781,10 +2930,12 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             if (DragQueryFileW(drop, 0, path, MAX_PATH * 2) > 0) {
                 std::wstring p = path;
                 std::wstring lower = ToLower(p);
-                if (lower.size() > 5 && lower.substr(lower.size() - 5) == L".json") {
+                if (ImageApi_IsSupportedFile(p)) {
+                    ImportImageFromPath(*a, p);
+                } else if (lower.size() > 5 && lower.substr(lower.size() - 5) == L".json") {
                     if (ConfirmDiscard(*a)) LoadFile(*a, p);
                 } else {
-                    SetToast(*a, L"只支持拖入 .json 思维导图文件");
+                    SetToast(*a, L"只支持拖入 .json 导图或 PNG/JPEG/SVG 图片");
                 }
             }
             DragFinish(drop);

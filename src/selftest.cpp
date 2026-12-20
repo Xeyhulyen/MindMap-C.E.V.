@@ -2,6 +2,7 @@
 //  自测：JSON / 模型 / 布局 / 撤销 / 搜索 / 版本库 / 文件
 // ============================================================================
 #include "mm.h"
+#include "image_api.h"
 
 #include <cstdio>
 #include <string>
@@ -268,6 +269,41 @@ void TestFiles() {
     Check(!WriteTextFile(L"build\\test-data\\no-such-dir\\x.json", L"x", &err), "写入不存在的目录失败");
 }
 
+void TestImageApi() {
+    std::printf("\n[图片导入 API]\n");
+    std::vector<unsigned char> data = {0, 1, 2, 3, 250, 251, 252, 253, 254, 255, 42};
+    std::wstring b64 = ImageApi_Base64Encode(data);
+    std::vector<unsigned char> back;
+    Check(ImageApi_Base64Decode(b64, &back) && back == data, "Base64 往返一致");
+    Check(!ImageApi_Base64Decode(L"!!!not-base64!!!", &back), "拒绝非法 Base64");
+    Check(ImageApi_IsSupportedFile(L"a.PNG") && ImageApi_IsSupportedFile(L"b.jpg") &&
+              ImageApi_IsSupportedFile(L"c.JPEG") && ImageApi_IsSupportedFile(L"d.svg") &&
+              !ImageApi_IsSupportedFile(L"e.json") && !ImageApi_IsSupportedFile(L"f.webp"),
+          "图片扩展名识别");
+    float w = 0, h = 0;
+    ImageApi_DisplaySize(1000, 500, 1, &w, &h);
+    Check(w > 0 && h > 0 && std::fabs(w / h - 2.0f) < 0.06f, "图片显示比例保持");
+
+    // 图片节点 JSON 往返（含升级为中心主题后不丢图）
+    Document d;
+    Node* n = d.AddChild(d.Root(), L"图");
+    n->imageBase64 = L"QUJD";
+    n->imageName = L"pic.svg";
+    n->imageFormat = L"svg";
+    n->imageW = 200;
+    n->imageH = 100;
+    Document copy;
+    std::wstring err;
+    Check(copy.FromJson(d.ToJson(true), &err) && copy.NodeById(n->id) && copy.NodeById(n->id)->HasImage() &&
+              copy.NodeById(n->id)->imageName == L"pic.svg" && copy.NodeById(n->id)->imageW == 200,
+          "图片节点 JSON 往返");
+    d.MakeCenter(n);
+    Document copy2;
+    Check(copy2.FromJson(d.ToJson(true), &err) && copy2.NodeById(n->id) &&
+              copy2.NodeById(n->id)->HasImage() && copy2.NodeById(n->id)->imageFormat == L"svg",
+          "图片节点升级为中心后仍保留图片");
+}
+
 void TestMultiCenter() {
     std::printf("\n[8] 多中心主题\n");
     Document d;
@@ -428,6 +464,7 @@ int main() {
     TestSearch();
     TestVersions();
     TestFiles();
+    TestImageApi();
     TestMultiCenter();
     TestLinks();
 

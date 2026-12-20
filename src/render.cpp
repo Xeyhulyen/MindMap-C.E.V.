@@ -2,6 +2,8 @@
 //  GDI+ 渲染：画布、节点、连线、小地图、工具栏、历史面板、快捷键面板
 // ============================================================================
 #include "mm.h"
+#include "image_api.h"
+#include "extension_host.h"
 
 #include <cstdio>
 #include <map>
@@ -335,8 +337,7 @@ void DrawIcon(Graphics& g, int icon, RectF b, Color c, float sw) {
             L(px, py - r, px, py + r);
             break;
         }
-        case IcLink: {
-            PointF a(x + w * 0.14f, y + h * 0.74f);
+        case IcLink: {            PointF a(x + w * 0.14f, y + h * 0.74f);
             PointF c1(x + w * 0.34f, y + h * 0.18f);
             PointF c2(x + w * 0.62f, y + h * 0.84f);
             PointF e(x + w * 0.88f, y + h * 0.28f);
@@ -365,6 +366,20 @@ void DrawIcon(Graphics& g, int icon, RectF b, Color c, float sw) {
             float px = x + w * 0.80f, py = y + h * 0.30f, r = w * 0.13f;
             L(px - r, py, px + r, py);
             L(px, py - r, px, py + r);
+            break;
+        }
+        case IcImage: {
+            float m = w * 0.12f;
+            GraphicsPath p;
+            AddRoundRect(p, RectF(x + m, y + m, w - 2 * m, h - 2 * m), w * 0.12f);
+            g.DrawPath(&pen, &p);
+            g.FillEllipse(&brush, x + w * 0.58f, y + h * 0.26f, w * 0.13f, h * 0.13f);
+            GraphicsPath mt;
+            mt.AddLine(x + m + w * 0.06f, y + h * 0.70f, x + w * 0.40f, y + h * 0.48f);
+            mt.AddLine(x + w * 0.40f, y + h * 0.48f, x + w * 0.56f, y + h * 0.62f);
+            mt.AddLine(x + w * 0.56f, y + h * 0.62f, x + w * 0.70f, y + h * 0.52f);
+            mt.AddLine(x + w * 0.70f, y + h * 0.52f, x + w - m - w * 0.05f, y + h * 0.68f);
+            g.DrawPath(&pen, &mt);
             break;
         }
         case IcClose: {
@@ -579,18 +594,51 @@ void DrawNode(Graphics& g, const App& a, const View& v, Node* n) {
         g.DrawPath(&pen, &p);
     }
 
-    // 文本
-    float px = NodeFontSize(n->depth) * v.s;
-    if (px >= 7.0f) {
-        float padX = NodePadX(n->depth) * v.s;
-        float padY = NodePadY(n->depth) * v.s;
-        RectF tr(r.X + padX, r.Y + padY, std::max(1.0f, r.Width - padX * 2), std::max(1.0f, r.Height - padY * 2));
-        Color col = n->depth == 0 ? Color(255, 255, 255, 255) : (dimmed ? Alpha(t.nodeText, 110) : t.nodeText);
-        if (n->text.empty()) {
-            DrawTextStr(g, L"双击编辑", px * 0.92f, false, Alpha(t.nodeHint, dimmed ? 70 : 170), tr,
-                        StringAlignmentCenter, false, true);
-        } else {
-            DrawTextStr(g, n->text, px, n->depth == 0, col, tr, StringAlignmentCenter, true);
+    // 导入图片节点：图片 + 文件名说明；普通节点仍画文字
+    if (n->HasImage()) {
+        float pad = (n->depth == 0 ? 12.0f : 8.0f) * v.s;
+        float imgW = std::max(1.0f, n->imageDispW * v.s);
+        float imgH = std::max(1.0f, n->imageDispH * v.s);
+        if (imgW > r.Width - pad * 2) {
+            float k = (r.Width - pad * 2) / imgW;
+            imgW *= k;
+            imgH *= k;
+        }
+        float x = r.X + (r.Width - imgW) / 2.0f;
+        float y = r.Y + pad;
+        RectF dst(x, y, imgW, imgH);
+        ImageApi_Draw(g, n->imageBase64, dst, std::min(8.0f * v.s, rad));
+        if (!n->text.empty()) {
+            float capSize = std::max(9.0f, NodeFontSize(n->depth) * 0.72f);
+            float capPx = capSize * v.s;
+            if (capPx >= 7.0f) {
+                float capH = 0.0f;
+                if (a.tm) {
+                    Gdiplus::SizeF cs = a.tm->Measure(n->text, capSize, std::max(120.0f, n->imageDispW));
+                    capH = cs.Height * v.s + 3.0f * v.s;
+                }
+                RectF cr(r.X + pad, y + imgH + 2.0f * v.s, std::max(1.0f, r.Width - pad * 2),
+                         std::max(12.0f * v.s, capH));
+                Color col = n->depth == 0 ? Color(255, 255, 255, 255)
+                                          : (dimmed ? Alpha(t.nodeText, 110) : t.nodeText);
+                DrawTextStr(g, n->text, capPx, false, col, cr, StringAlignmentCenter, false, true);
+            }
+        }
+    } else {
+        float px = NodeFontSize(n->depth) * v.s;
+        if (px >= 7.0f) {
+            float padX = NodePadX(n->depth) * v.s;
+            float padY = NodePadY(n->depth) * v.s;
+            RectF tr(r.X + padX, r.Y + padY, std::max(1.0f, r.Width - padX * 2),
+                     std::max(1.0f, r.Height - padY * 2));
+            Color col =
+                n->depth == 0 ? Color(255, 255, 255, 255) : (dimmed ? Alpha(t.nodeText, 110) : t.nodeText);
+            if (n->text.empty()) {
+                DrawTextStr(g, L"双击编辑", px * 0.92f, false, Alpha(t.nodeHint, dimmed ? 70 : 170), tr,
+                            StringAlignmentCenter, false, true);
+            } else {
+                DrawTextStr(g, n->text, px, n->depth == 0, col, tr, StringAlignmentCenter, true);
+            }
         }
     }
 
@@ -688,9 +736,9 @@ PointF BezierAt(PointF p0, PointF c1, PointF c2, PointF p1, float t) {
                   p0.Y * b0 + c1.Y * b1 + c2.Y * b2 + p1.Y * b3);
 }
 
-void DrawLinkCurves(Graphics& g, const App& a, float ui) {
+void DrawLinkCurves(Graphics& g, const App& a, float ui, const View& view) {
     for (const auto& link : a.doc.links) {
-        LinkGeom gm = ComputeLinkGeom(a, link, ui);
+        LinkGeom gm = ComputeLinkGeom(a, link, ui, view);
         if (!gm.visible) continue;
         bool sel = link.id == a.selectedLinkId;
         bool hover = link.id == a.hoverLinkId;
@@ -707,29 +755,36 @@ void DrawLinkCurves(Graphics& g, const App& a, float ui) {
         pen.SetLineCap(LineCapRound, LineCapRound, DashCapRound);
         g.DrawBezier(&pen, gm.p0, gm.c1, gm.c2, gm.p1);
 
-        PointF dir(gm.p1.X - gm.c2.X, gm.p1.Y - gm.c2.Y);
+        PointF dir(gm.arrow.X - gm.c2.X, gm.arrow.Y - gm.c2.Y);
         float len = std::sqrt(dir.X * dir.X + dir.Y * dir.Y);
+        if (len < 0.01f) {
+            dir = PointF(gm.p1.X - gm.c2.X, gm.p1.Y - gm.c2.Y);
+            len = std::sqrt(dir.X * dir.X + dir.Y * dir.Y);
+        }
         if (len < 0.01f) continue;
         dir = PointF(dir.X / len, dir.Y / len);
         PointF nrm(-dir.Y, dir.X);
         float al = 11 * d, aw = 6.5f * d;
         PointF tri[3] = {
-            gm.p1,
-            PointF(gm.p1.X - dir.X * al + nrm.X * aw, gm.p1.Y - dir.Y * al + nrm.Y * aw),
-            PointF(gm.p1.X - dir.X * al - nrm.X * aw, gm.p1.Y - dir.Y * al - nrm.Y * aw)};
+            gm.arrow,
+            PointF(gm.arrow.X - dir.X * al + nrm.X * aw, gm.arrow.Y - dir.Y * al + nrm.Y * aw),
+            PointF(gm.arrow.X - dir.X * al - nrm.X * aw, gm.arrow.Y - dir.Y * al - nrm.Y * aw)};
         SolidBrush brush(Alpha(col, 235));
         g.FillPolygon(&brush, tri, 3);
     }
 }
 
-void DrawLinkLabels(Graphics& g, const App& a, float ui) {
+void DrawLinkLabels(Graphics& g, const App& a, float ui, const View& view) {
     for (const auto& link : a.doc.links) {
         bool sel = link.id == a.selectedLinkId;
         if (link.label.empty() && !sel) continue;
-        LinkGeom gm = ComputeLinkGeom(a, link, ui);
+        float d = ui;
+        float textPx = 11.5f * d;
+        if (link.label.empty()) textPx = 9.5f * d;
+        if (textPx < 7.0f) continue;  // 与节点文字一致：缩放过小时隐藏备注，防止漂移/重叠
+        LinkGeom gm = ComputeLinkGeom(a, link, ui, view);
         if (!gm.visible) continue;
         Color col = a.theme.branch[std::clamp(link.color, 0, 5)];
-        float d = ui;
         RectF lr = gm.label;
         if (lr.Width < 14 * d) {
             lr = RectF(gm.mid.X - 12 * d, gm.mid.Y - 11 * d, 24 * d, 22 * d);
@@ -753,7 +808,7 @@ void DrawLinkHandles(Graphics& g, const App& a) {
         }
     }
     if (!link) return;
-    LinkGeom gm = ComputeLinkGeom(a, *link, a.dpi);
+    LinkGeom gm = ComputeLinkGeom(a, *link, a.dpi, MakeView(a));
     if (!gm.visible) return;
 
     float d = a.dpi;
@@ -779,6 +834,10 @@ void DrawLinkHandles(Graphics& g, const App& a) {
 }  // namespace
 
 LinkGeom ComputeLinkGeom(const App& a, const Link& link, float uiScale) {
+    return ComputeLinkGeom(a, link, uiScale, MakeView(a));
+}
+
+LinkGeom ComputeLinkGeom(const App& a, const Link& link, float uiScale, const View& v) {
     LinkGeom gm;
     gm.color = link.color;
     Node* from = a.doc.NodeById(link.from);
@@ -848,11 +907,13 @@ LinkGeom ComputeLinkGeom(const App& a, const Link& link, float uiScale) {
         controlsFor(midw, c1w, c2w);
     }
 
-    View v = MakeView(a);
     gm.p0 = v.Pt(p0w);
     gm.p1 = v.Pt(p1w);
     gm.c1 = v.Pt(c1w);
     gm.c2 = v.Pt(c2w);
+    // 箭头尖端放在目标节点边框上：p1 为曲线进入节点内部 10 单位的收尾点，
+    // 若直接把箭头画在 p1 会被后绘制的节点覆盖（导出时尤其明显）。 
+    gm.arrow = v.Pt(RectBorderPoint(to->Rect(), fc, 0.0f));
     float tLabel = (link.id % 3 == 0) ? 0.62f : (link.id % 3 == 1 ? 0.38f : 0.5f);
     gm.mid = BezierAt(gm.p0, gm.c1, gm.c2, gm.p1, tLabel);
 
@@ -947,7 +1008,7 @@ void DrawMap(Graphics& g, const App& a, const View& view, const RectF& clip, boo
     for (auto& center : a.doc.centers) edges(center.get());
 
     // 自由连线（曲线在节点下层，备注在节点上层）
-    DrawLinkCurves(g, a, exportMode ? view.s : a.dpi);
+    DrawLinkCurves(g, a, exportMode ? view.s : a.dpi, view);
 
     // 节点
     std::function<void(Node*)> nodes = [&](Node* n) {
@@ -960,7 +1021,8 @@ void DrawMap(Graphics& g, const App& a, const View& view, const RectF& clip, boo
     };
     for (auto& center : a.doc.centers) nodes(center.get());
 
-    DrawLinkLabels(g, a, exportMode ? view.s : a.dpi);
+    // 备注随缩放比例一起缩放（过小时隐藏），避免缩小时标签保持巨大并四处跳动
+    DrawLinkLabels(g, a, view.s, view);
     if (!exportMode) {
         if (a.selectedLinkId != 0) DrawLinkHandles(g, a);
         DrawEdgeHandles(g, a);
@@ -1059,6 +1121,7 @@ Chrome ComputeChrome(const App& a) {
     add(Cmd::Open, IcOpen, L"打开  Ctrl+O");
     add(Cmd::Save, IcSave, L"保存  Ctrl+S", true);
     add(Cmd::ExportPng, IcExport, L"导出 PNG  Ctrl+E");
+    add(Cmd::ImportImage, IcImage, L"导入图片（PNG / JPEG / SVG）  Ctrl+Shift+I");
     divider();
     add(Cmd::Undo, IcUndo, a.undo.CanUndo() ? (L"撤销 " + a.undo.UndoLabel() + L"  Ctrl+Z") : L"撤销  Ctrl+Z",
         a.undo.CanUndo());
@@ -1091,6 +1154,11 @@ Chrome ComputeChrome(const App& a) {
     divider();
     add(Cmd::ToggleMinimap, IcMinimap, L"小地图  Ctrl+M", true, a.showMinimap);
     add(Cmd::Center, IcCenter, L"居中显示选中节点  Ctrl+L", a.selectedId != 0);
+    // 仅当至少有一个可见（非 HIDDEN 且未故障）的扩展命令时，在工具栏末尾追加文字按钮「扩展」
+    if (ExtensionHost_HasCommands(a)) {
+        divider();
+        add(Cmd::Extensions, IcLevels, L"扩展命令（由已安装扩展提供）", true, false, L"扩展", 58);
+    }
 
     // 小地图
     c.minimapVisible = a.showMinimap;
@@ -1463,7 +1531,8 @@ void DrawShortcuts(Graphics& g, const App& a) {
           {L"Ctrl+S", L"保存（生成历史版本）"},
           {L"Ctrl+Shift+S", L"另存为"},
           {L"Ctrl+E", L"导出 PNG 图片"},
-          {L"Ctrl+Shift+E", L"复制为图片到剪贴板"}}},
+          {L"Ctrl+Shift+E", L"复制为图片到剪贴板"},
+          {L"Ctrl+Shift+I", L"导入 PNG/JPEG/SVG"}}},
         {L"编辑",
          {{L"Ctrl+Z", L"撤销"},
           {L"Ctrl+Y", L"重做"},

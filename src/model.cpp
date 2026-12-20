@@ -2,6 +2,7 @@
 //  文档模型、自动布局、撤销栈、历史版本库
 // ============================================================================
 #include "mm.h"
+#include "image_api.h"
 
 #include <cstdio>
 #include <cwchar>
@@ -309,6 +310,15 @@ static Json NodeToJson(const Node* n) {
         edge.Put(L"t2y", Json::Number(n->e2y));
         j.Put(L"edge", std::move(edge));
     }
+    if (n->HasImage()) {
+        Json img = Json::Object();
+        img.Put(L"name", Json::String(n->imageName));
+        img.Put(L"format", Json::String(n->imageFormat));
+        img.Put(L"w", Json::Number(n->imageW));
+        img.Put(L"h", Json::Number(n->imageH));
+        img.Put(L"data", Json::String(n->imageBase64));
+        j.Put(L"image", std::move(img));
+    }
     if (!n->children.empty()) {
         Json kids = Json::Array();
         for (auto& c : n->children) kids.arr.push_back(NodeToJson(c.get()));
@@ -380,6 +390,17 @@ static bool NodeFromJson(const Json& j, Node* parent, int& nextId, std::wstring*
         n->e2x = std::clamp((float)edge->NumOr(L"t2x", 0.0), -10000.0f, 10000.0f);
         n->e2y = std::clamp((float)edge->NumOr(L"t2y", 0.0), -10000.0f, 10000.0f);
     }
+    if (const Json* img = j.Get(L"image"); img && img->IsObj()) {
+        n->imageName = img->StrOr(L"name", L"图片");
+        n->imageFormat = img->StrOr(L"format", L"png");
+        n->imageW = std::clamp((int)img->NumOr(L"w", 0), 1, 20000);
+        n->imageH = std::clamp((int)img->NumOr(L"h", 0), 1, 20000);
+        n->imageBase64 = img->StrOr(L"data", L"");
+        if (n->imageBase64.empty() || n->imageW <= 0 || n->imageH <= 0) {
+            n->imageBase64.clear();
+            n->imageW = n->imageH = 0;
+        }
+    }
     nextId = std::max(nextId, n->id + 1);
 
     if (const Json* kids = j.Get(L"children"); kids && kids->IsArr()) {
@@ -406,6 +427,17 @@ static std::unique_ptr<Node> CenterFromJson(const Json& j, int& nextId, std::wst
     if (n->color < 0 || n->color > 5) n->color = 0;
     n->offsetX = std::clamp((float)j.NumOr(L"ox", 0.0), -100000.0f, 100000.0f);
     n->offsetY = std::clamp((float)j.NumOr(L"oy", 0.0), -100000.0f, 100000.0f);
+    if (const Json* img = j.Get(L"image"); img && img->IsObj()) {
+        n->imageName = img->StrOr(L"name", L"图片");
+        n->imageFormat = img->StrOr(L"format", L"png");
+        n->imageW = std::clamp((int)img->NumOr(L"w", 0), 1, 20000);
+        n->imageH = std::clamp((int)img->NumOr(L"h", 0), 1, 20000);
+        n->imageBase64 = img->StrOr(L"data", L"");
+        if (n->imageBase64.empty() || n->imageW <= 0 || n->imageH <= 0) {
+            n->imageBase64.clear();
+            n->imageW = n->imageH = 0;
+        }
+    }
     if (const Json* kids = j.Get(L"children"); kids && kids->IsArr()) {
         for (const auto& k : kids->arr) {
             if (!NodeFromJson(k, n.get(), nextId, err)) return nullptr;
@@ -531,11 +563,28 @@ namespace {
 RectF LayoutSingleCenter(Node* root, TextMetrics& tm, float hGap, float vGap) {
     std::function<void(Node*, int)> measure = [&](Node* n, int depth) {
         n->depth = depth;
-        Gdiplus::SizeF ts = tm.Measure(n->text.empty() ? L" " : n->text, NodeFontSize(depth), NodeMaxTextW(depth));
-        float w = std::max(ts.Width + NodePadX(depth) * 2.0f, depth == 0 ? 168.0f : 96.0f);
-        float h = ts.Height + NodePadY(depth) * 2.0f;
-        n->w = std::round(w);
-        n->h = std::round(std::max(h, depth == 0 ? 64.0f : 42.0f));
+        if (n->HasImage()) {
+            float iw = 0, ih = 0;
+            ImageApi_DisplaySize(n->imageW, n->imageH, depth, &iw, &ih);
+            n->imageDispW = iw;
+            n->imageDispH = ih;
+            float pad = depth == 0 ? 12.0f : 8.0f;
+            float capFont = std::max(9.0f, NodeFontSize(depth) * 0.72f);
+            Gdiplus::SizeF cs = tm.Measure(n->text.empty() ? L" " : n->text, capFont, std::max(120.0f, iw));
+            float capH = n->text.empty() ? 0.0f : cs.Height + 3.0f;
+            float w = std::max(iw, cs.Width) + pad * 2.0f;
+            float h = ih + pad * 2.0f + capH;
+            n->w = std::round(std::max(w, depth == 0 ? 168.0f : 96.0f));
+            n->h = std::round(std::max(h, depth == 0 ? 64.0f : 42.0f));
+        } else {
+            n->imageDispW = n->imageDispH = 0;
+            Gdiplus::SizeF ts =
+                tm.Measure(n->text.empty() ? L" " : n->text, NodeFontSize(depth), NodeMaxTextW(depth));
+            float w = std::max(ts.Width + NodePadX(depth) * 2.0f, depth == 0 ? 168.0f : 96.0f);
+            float h = ts.Height + NodePadY(depth) * 2.0f;
+            n->w = std::round(w);
+            n->h = std::round(std::max(h, depth == 0 ? 64.0f : 42.0f));
+        }
         n->collapsed = n->collapsed && !n->children.empty();
         for (auto& c : n->children) {
             c->parent = n;

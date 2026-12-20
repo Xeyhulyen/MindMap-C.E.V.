@@ -113,6 +113,13 @@ struct Node {
     bool customEdge = false;
     float e1x = 0, e1y = 0;
     float e2x = 0, e2y = 0;
+    // 导入图片节点（PNG/JPEG/SVG 统一内嵌为 PNG Base64；由 image_api 管理）
+    std::wstring imageBase64;
+    std::wstring imageName;
+    std::wstring imageFormat;          // 来源格式：png / jpeg / svg
+    int imageW = 0, imageH = 0;        // 图片像素尺寸
+    float imageDispW = 0, imageDispH = 0;  // 布局缓存的显示尺寸
+    bool HasImage() const { return !imageBase64.empty(); }
     int depth = 0;
     bool leftSide = false;            // 位于根节点左侧
 
@@ -309,7 +316,7 @@ struct App;
 // ===========================================================================
 enum class Cmd : int {
     None = 0,
-    New, Open, Save, SaveAs, ImportJson, ExportPng, ExportClipboard,
+    New, Open, Save, SaveAs, ImportJson, ExportPng, ExportClipboard, ImportImage,
     Undo, Redo,
     ZoomIn, ZoomOut, ZoomFit, ZoomReset,
     ToggleMinimap, Center,
@@ -317,13 +324,15 @@ enum class Cmd : int {
     AddChild, AddSibling, AddLevelMenu, EditNode, DeleteNode, CollapseNode, Duplicate, Copy, Paste,
     MoveUp, MoveDown, Promote, Demote, ColorCycle,
     LinkMode, AddCenter, MakeCenter, EditLinkNote,
-    CloseOverlay, VersionSave, VersionRecovery, FocusSearch
+    CloseOverlay, VersionSave, VersionRecovery, FocusSearch,
+    Extensions   // UI-only：工具栏「扩展」下拉入口（不映射内置命令 ID）
 };
 
 enum Icon {
     IcNew = 0, IcOpen, IcSave, IcExport, IcUndo, IcRedo, IcZoomIn, IcZoomOut, IcFit,
     IcMinimap, IcHistory, IcHelp, IcSearch, IcAddChild, IcAddSibling, IcEdit, IcDelete,
-    IcCollapse, IcCenter, IcClose, IcDuplicate, IcCopy, IcPaste, IcLevels, IcLink, IcCenterPlus
+    IcCollapse, IcCenter, IcClose, IcDuplicate, IcCopy, IcPaste, IcLevels, IcLink, IcCenterPlus,
+    IcImage
 };
 
 struct Button {
@@ -471,11 +480,15 @@ struct LinkGeom {
     PointF p0, p1;      // 起点 / 终点（屏幕坐标）
     PointF c1, c2;      // 贝塞尔控制点
     PointF mid;         // 曲线中点
+    PointF arrow;       // 箭头尖端（目标节点边框，避免被节点盖住）
     RectF label;        // 备注标签框
     int color = 0;
 };
 
+// 交互视图（内部使用 MakeView(app)）。
 LinkGeom ComputeLinkGeom(const App& app, const Link& link, float uiScale);
+// 显式视图：PNG 导出必须传入导出 View（s=2 + 平移），否则自由连线会错位到交互窗口坐标。
+LinkGeom ComputeLinkGeom(const App& app, const Link& link, float uiScale, const View& view);
 Link*    HitTestLink(const App& app, PointF screen);
 int      HitTestLinkHandle(const App& app, PointF screen, int* linkId);
 void     StartEditLink(App& app, Link* link);
@@ -510,6 +523,7 @@ void RenderTitle(App& app);
 bool NewDocument(App& app);
 bool OpenDocument(App& app);
 bool LoadFile(App& app, const std::wstring& path);
+bool ImportImageFromPath(App& app, const std::wstring& path);
 bool SaveDocument(App& app, bool saveAs);
 bool ExportPng(App& app, bool toClipboard);
 void BeginUndo(App& app, const std::wstring& label);
