@@ -2,6 +2,8 @@
 //  程序入口：DPI、GDI+ 初始化、窗口创建、命令行截图模式
 // ============================================================================
 #include "mm.h"
+#include "image_api.h"
+#include "extension_host.h"
 
 #include <shellapi.h>
 #include <cstdio>
@@ -18,6 +20,18 @@
 using namespace mm;
 
 namespace {
+
+// 冒烟测试用的最小图片（64×48 PNG/JPEG）与 SVG
+const wchar_t kTestPngB64[] =
+    L"iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAA6ElEQVR42mP8+uM/w1AGTAxDHIx6YKABCzInfcqQcffMnGEZA2ieG5wALZmMZuJRD4x6YPiVQlQBrSlYBKvnDHoPYHU3piwVfcJEN9eTp5JOMUCGgyBaKI8KpgFxPRWjgmkAXU8VE0Z2PUCtvEiJOUwD7noKTRttSgxRD1A3/VBi5mgSGvXAqAdGPTAkPUCLvhV5Zo4moaHrAeqmIrJNYxoQW6lozojPA5RHAoUmMA1sAqDc/ziHVbj2BJLQEo4g1/49JKj95rJ+NA+MemDUA0RkYsgs2mINhkE+vTdMYoBxdLHHqAcoAwCfSS9D2pXgzgAAAABJRU5ErkJggg==";
+const wchar_t kTestJpgB64[] =
+    L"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";
+const wchar_t kTestSvg[] =
+    L"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"120\" viewBox=\"0 0 200 120\">"
+    L"<rect width=\"200\" height=\"120\" rx=\"10\" fill=\"#7a9cff\"/>"
+    L"<circle cx=\"150\" cy=\"35\" r=\"18\" fill=\"#ffd166\"/>"
+    L"<path d=\"M10 100 L70 55 L110 85 L160 45 L195 100 Z\" fill=\"#ffffff\"/>"
+    L"</svg>";
 
 void EnableDpiAwareness() {
     using SetCtxFn = BOOL(WINAPI*)(HANDLE);
@@ -92,8 +106,13 @@ struct Options {
     std::wstring find;
     std::wstring saveJson;
     std::wstring exportPng;
+    std::wstring importImage;
+    std::wstring extensionsDir;
+    std::vector<std::wstring> runExtCommands;
+    bool noExtensions = false;
     bool selectLink = false;
     std::wstring selectNode;
+    float zoom = 0.0f;
     int width = 1360;
     int height = 860;
     bool demo = false;
@@ -119,10 +138,21 @@ Options ParseOptions() {
             o.saveJson = argv[++i];
         } else if (arg == L"--export-png" && i + 1 < argc) {
             o.exportPng = argv[++i];
+        } else if (arg == L"--import-image" && i + 1 < argc) {
+            o.importImage = argv[++i];
+        } else if (arg == L"--extensions-dir" && i + 1 < argc) {
+            o.extensionsDir = argv[++i];
+        } else if (arg == L"--no-extensions") {
+            o.noExtensions = true;
+        } else if (arg == L"--run-ext-command" && i + 1 < argc) {
+            o.runExtCommands.push_back(argv[++i]);
         } else if (arg == L"--select-link") {
             o.selectLink = true;
         } else if (arg == L"--select-node" && i + 1 < argc) {
             o.selectNode = argv[++i];
+        } else if (arg == L"--zoom" && i + 1 < argc) {
+            o.zoom = (float)_wtof(argv[++i]);
+            if (o.zoom > 4.0f) o.zoom /= 100.0f;  // 支持 "25" 或 "0.25"
         } else if (arg == L"--demo") {
             o.demo = true;
         } else if (arg == L"--size" && i + 1 < argc) {
@@ -266,6 +296,122 @@ bool RunSmoke(App& a, const std::wstring& dir, std::wstring* outLog) {
     }
     s.Check(big, L"PNG 文件大小有效");
 
+    // --- 图片导入（PNG / JPEG / SVG） ---
+    {
+        auto writeBytes = [](const std::wstring& path, const std::vector<unsigned char>& bytes) {
+            HANDLE f = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                   FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (f == INVALID_HANDLE_VALUE) return false;
+            DWORD wrote = 0;
+            bool ok = WriteFile(f, bytes.data(), (DWORD)bytes.size(), &wrote, nullptr) != 0 &&
+                      wrote == bytes.size();
+            CloseHandle(f);
+            return ok;
+        };
+        std::wstring imgPng = JoinPath(dir, L"import-test.png");
+        std::wstring imgJpg = JoinPath(dir, L"import-test.jpg");
+        std::wstring imgSvg = JoinPath(dir, L"import-test.svg");
+        std::vector<unsigned char> bytes;
+        s.Check(ImageApi_Base64Decode(kTestPngB64, &bytes) && writeBytes(imgPng, bytes), L"准备 PNG 测试图");
+        s.Check(ImageApi_Base64Decode(kTestJpgB64, &bytes) && writeBytes(imgJpg, bytes), L"准备 JPEG 测试图");
+        s.Check(WriteTextFile(imgSvg, kTestSvg, nullptr), L"准备 SVG 测试图");
+        s.Check(ImageApi_IsSupportedFile(imgPng) && ImageApi_IsSupportedFile(imgJpg) &&
+                    ImageApi_IsSupportedFile(imgSvg) && !ImageApi_IsSupportedFile(L"a.txt"),
+                L"识别图片扩展名");
+        int beforeImg = a.doc.Count();
+        s.Check(ImportImageFromPath(a, imgPng), L"导入 PNG 图片");
+        Node* pngNode = a.doc.NodeById(a.selectedId);
+        s.Check(pngNode && pngNode->imageFormat == L"png" && pngNode->imageW == 64 &&
+                    pngNode->imageH == 48 && pngNode->w > 100 && pngNode->h > 60,
+                L"PNG 图片节点与尺寸");
+        s.Check(ImportImageFromPath(a, imgJpg), L"导入 JPEG 图片");
+        Node* jpgNode = a.doc.NodeById(a.selectedId);
+        s.Check(jpgNode && jpgNode->imageFormat == L"jpeg" && jpgNode->imageW == 64 &&
+                    jpgNode->imageH == 48,
+                L"JPEG 图片节点");
+        s.Check(ImportImageFromPath(a, imgSvg), L"导入 SVG 图片");
+        Node* svgNode = a.doc.NodeById(a.selectedId);
+        s.Check(svgNode && svgNode->imageFormat == L"svg" && svgNode->imageW > 200 &&
+                    svgNode->imageH > 100 && svgNode->imageBase64.size() > 1000,
+                L"SVG 光栅化为图片节点");
+        s.Check(a.doc.Count() == beforeImg + 3, L"图片节点加入文档");
+        s.Check(FindByText(a.doc, L"import-test.png") && FindByText(a.doc, L"import-test.svg"),
+                L"图片节点保留文件名");
+        Document imgDoc;
+        std::wstring imgErr;
+        s.Check(imgDoc.FromJson(a.doc.ToJson(true), &imgErr) && imgDoc.Count() == a.doc.Count() &&
+                    FindByText(imgDoc, L"import-test.svg") &&
+                    FindByText(imgDoc, L"import-test.svg")->HasImage(),
+                L"图片节点 JSON 往返");
+        std::wstring imgExport = JoinPath(dir, L"import-export.png");
+        s.Check(WritePngFile(a, imgExport, &err), L"含图片导出 PNG", err);
+        Command(a, Cmd::Undo);
+        s.Check(a.doc.Count() == beforeImg + 2 && !FindByText(a.doc, L"import-test.svg"),
+                L"撤销图片导入");
+        Command(a, Cmd::Redo);
+        s.Check(a.doc.Count() == beforeImg + 3, L"重做图片导入");
+    }
+
+    // --- 复制/粘贴/复制分支保留图片、布局偏移与分支曲度（CloneTree 完整字段） ---
+    {
+        Node* src = FindByText(a.doc, L"import-test.svg");
+        if (src) {
+            src->offsetX = 12.5f;
+            src->offsetY = -6.25f;
+            src->customEdge = true;
+            src->e1x = 4.5f;
+            src->e1y = -3.5f;
+            src->e2x = -8.5f;
+            src->e2y = 2.5f;
+            const std::wstring srcImage = src->imageBase64;
+            a.selectedId = src->id;
+            Command(a, Cmd::Copy);
+            a.selectedId = a.doc.Root()->id;
+            Command(a, Cmd::Paste);
+            Node* pasted = a.doc.NodeById(a.selectedId);
+            s.Check(pasted && pasted != src && pasted->HasImage() && pasted->imageBase64 == srcImage &&
+                        pasted->imageFormat == L"svg" && pasted->imageW == src->imageW,
+                    L"复制粘贴保留图片节点数据");
+            s.Check(pasted && std::fabs(pasted->offsetX - 12.5f) < 0.01f &&
+                        std::fabs(pasted->offsetY + 6.25f) < 0.01f && pasted->customEdge &&
+                        std::fabs(pasted->e1x - 4.5f) < 0.01f && std::fabs(pasted->e2y - 2.5f) < 0.01f,
+                    L"复制粘贴保留偏移与分支曲度",
+                    pasted ? (L"ox=" + std::to_wstring(pasted->offsetX) + L" oy=" + std::to_wstring(pasted->offsetY) +
+                              L" edge=" + std::to_wstring(pasted->customEdge ? 1 : 0) + L" e1x=" +
+                              std::to_wstring(pasted->e1x) + L" e2y=" + std::to_wstring(pasted->e2y) +
+                              L" clip=" + (a.clipboardJson.find(L"\"edge\"") != std::wstring::npos ? L"has-edge" : L"no-edge"))
+                           : L"no-pasted");
+            int pastedId = pasted ? pasted->id : 0;
+            int withPasted = a.doc.Count();
+            a.selectedId = pastedId;
+            Command(a, Cmd::Duplicate);
+            Node* duplicated = a.doc.NodeById(a.selectedId);
+            s.Check(duplicated && duplicated->id != pastedId && duplicated->HasImage() &&
+                        duplicated->imageBase64 == srcImage && duplicated->customEdge &&
+                        std::fabs(duplicated->offsetX - 12.5f) < 0.01f,
+                    L"复制整个分支保留图片/偏移/曲度");
+            Command(a, Cmd::Undo);
+            s.Check(a.doc.Count() == withPasted && a.doc.NodeById(pastedId) != nullptr, L"撤销复制分支");
+            Command(a, Cmd::Undo);
+            Node* src2 = FindByText(a.doc, L"import-test.svg");
+            int svgCount = 0;
+            std::function<void(Node*)> countSvg = [&](Node* n) {
+                if (n->text == L"import-test.svg") ++svgCount;
+                for (auto& c : n->children) countSvg(c.get());
+            };
+            for (auto& c : a.doc.centers) countSvg(c.get());
+            s.Check(a.doc.Count() == withPasted - 1 && svgCount == 1 && src2 && src2->HasImage(),
+                    L"撤销粘贴后仅保留原图片节点");
+            if (src2) {   // 复原为自动布局，避免影响后续断言
+                src2->offsetX = 0;
+                src2->offsetY = 0;
+                src2->customEdge = false;
+            }
+        } else {
+            s.Check(false, L"复制粘贴保留图片节点数据");
+        }
+    }
+
     // --- 历史版本 ---
     a.versions.Bind(a.doc);
     VersionInfo vi;
@@ -407,8 +553,17 @@ bool RunSmoke(App& a, const std::wstring& dir, std::wstring* outLog) {
             s.Check(a.doc.LinkById(linkId) && a.doc.LinkById(linkId)->label == L"依赖：灰度通过",
                     L"连线备注保存");
 
-            LinkGeom gm = ComputeLinkGeom(a, *a.doc.LinkById(linkId), a.dpi);
-            LPARAM lp = MAKELPARAM((LONG)gm.mid.X, (LONG)gm.mid.Y);
+            float linkUi = MakeView(a).s;
+            LinkGeom gm = ComputeLinkGeom(a, *a.doc.LinkById(linkId), linkUi);
+            PointF hitPt = gm.mid;
+            if (11.5f * linkUi < 7.0f) {
+                // 低缩放下备注按设计隐藏，改点曲线本身（同样是合法的选中方式）
+                float t = 0.5f, u = 0.5f;
+                float b0 = u * u * u, b1 = 3 * u * u * t, b2 = 3 * u * t * t, b3 = t * t * t;
+                hitPt = PointF(b0 * gm.p0.X + b1 * gm.c1.X + b2 * gm.c2.X + b3 * gm.p1.X,
+                               b0 * gm.p0.Y + b1 * gm.c1.Y + b2 * gm.c2.Y + b3 * gm.p1.Y);
+            }
+            LPARAM lp = MAKELPARAM((LONG)hitPt.X, (LONG)hitPt.Y);
             SendMessageW(a.hwnd, WM_LBUTTONDOWN, MK_LBUTTON, lp);
             SendMessageW(a.hwnd, WM_LBUTTONUP, 0, lp);
             s.Check(a.selectedLinkId == linkId, L"点击曲线选中连线");
@@ -666,6 +821,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int nCmdShow) {
     wc.hbrBackground = nullptr;
     wc.lpszClassName = L"MindMapBuilderWindow";
     if (!RegisterClassExW(&wc)) {
+        ImageApi_ClearCache();
         Gdiplus::GdiplusShutdown(token);
         return 1;
     }
@@ -686,6 +842,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int nCmdShow) {
     HWND hwnd = CreateWindowExW(0, L"MindMapBuilderWindow", L"MindMapC.E.V.", WS_OVERLAPPEDWINDOW,
                                 posX, posY, winW, winH, nullptr, nullptr, inst, nullptr);
     if (!hwnd) {
+        ImageApi_ClearCache();
         Gdiplus::GdiplusShutdown(token);
         return 1;
     }
@@ -693,6 +850,13 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int nCmdShow) {
     Initialize(app, inst, hwnd);
     app.cw = opt.width;
     app.ch = opt.height;
+
+    // 扩展加载策略：正常交互自动发现（用户目录 + <exe>\extensions）；无界面/测试模式默认不加载，
+    // 仅显式 --extensions-dir 时加载；--no-extensions 完全跳过（不加载、不写扩展日志）。
+    const bool headless = !opt.smoke.empty() || !opt.shot.empty() || !opt.saveJson.empty() ||
+                          !opt.exportPng.empty() || !opt.runExtCommands.empty();
+    ExtensionHost_LoadAll(app, opt.extensionsDir, opt.noExtensions, !headless);
+
     if (opt.demo) {
         BuildDemo(app.doc);
         app.versions.Bind(app.doc);
@@ -733,6 +897,22 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int nCmdShow) {
             }
         }
     }
+    if (!opt.importImage.empty()) {
+        ImportImageFromPath(app, opt.importImage);
+    }
+    if (opt.zoom > 0.0f) {
+        ZoomAt(app, PointF(app.cw / 2.0f, app.ch / 2.0f), opt.zoom, false);
+    }
+
+    // 启动参数处理完 → APP_READY → 可选的 --run-ext-command（测试/开发用，同步泵队列）。
+    ExtensionHost_Ready(app);
+    ExtensionHost_Pump(app);
+    bool extRunFailed = false;
+    for (const auto& extCmd : opt.runExtCommands) {
+        int st = ExtensionHost_RunCommandById(app, Narrow(extCmd));
+        ExtensionHost_Pump(app);
+        if (st != MM_EXT_OK) extRunFailed = true;
+    }
 
     if (!opt.saveJson.empty()) {
         SyncViewToDoc(app);
@@ -746,9 +926,18 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int nCmdShow) {
     if (!opt.saveJson.empty() || !opt.exportPng.empty()) {
         if (opt.shot.empty() && opt.smoke.empty()) {
             Shutdown(app);
-            Gdiplus::GdiplusShutdown(token);
-            return 0;
+            ImageApi_ClearCache();
+        Gdiplus::GdiplusShutdown(token);
+            return extRunFailed ? 1 : 0;
         }
+    }
+    // 仅 --run-ext-command（无其他无界面输出参数）：执行完即退出，不进入交互消息循环。
+    if (!opt.runExtCommands.empty() && opt.saveJson.empty() && opt.exportPng.empty() && opt.smoke.empty() &&
+        opt.shot.empty()) {
+        Shutdown(app);
+        ImageApi_ClearCache();
+        Gdiplus::GdiplusShutdown(token);
+        return extRunFailed ? 1 : 0;
     }
 
     if (!opt.smoke.empty()) {
@@ -756,8 +945,9 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int nCmdShow) {
         bool ok = RunSmoke(app, opt.smoke, &log);
         WriteTextFile(JoinPath(opt.smoke, L"smoke-result.txt"), log, nullptr);
         Shutdown(app);
+        ImageApi_ClearCache();
         Gdiplus::GdiplusShutdown(token);
-        return ok ? 0 : 1;
+        return (ok && !extRunFailed) ? 0 : 1;
     }
 
     if (!opt.shot.empty()) {
@@ -794,12 +984,14 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int nCmdShow) {
                 CloseHandle(h);
             }
             Shutdown(app);
-            Gdiplus::GdiplusShutdown(token);
+            ImageApi_ClearCache();
+        Gdiplus::GdiplusShutdown(token);
             return 1;
         }
         Shutdown(app);
+        ImageApi_ClearCache();
         Gdiplus::GdiplusShutdown(token);
-        return 0;
+        return extRunFailed ? 1 : 0;
     }
 
     ShowWindow(hwnd, nCmdShow);
@@ -813,6 +1005,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int nCmdShow) {
     }
 
     Shutdown(app);
+    ImageApi_ClearCache();
     Gdiplus::GdiplusShutdown(token);
-    return 0;
+    return extRunFailed ? 1 : 0;
 }

@@ -1,12 +1,31 @@
-# MindMapC.E.V.（MindMap creator editor and viewer） · Windows 原生思维导图编辑器
+# MindMapC.E.V. v1.1.0 · Windows 原生思维导图编辑器
 
-用 **C++20 + Win32 + GDI+** 从零实现的思维导图编辑器采用从MSVC构建的标准C++20源码。单个 `.exe`（静态链接 VC 运行库），
+用 **C++20 + Win32 + GDI+** 从零实现的思维导图编辑器。单个 `.exe`（静态链接 VC 运行库），
 不依赖 Qt / Electron / .NET 等任何第三方运行时，双击即用。支持多中心主题、可备注的任意节点连线、
-自动布局、搜索定位、撤销重做、小地图与历史版本。
+自动布局、搜索定位、撤销重做、小地图、历史版本、**PNG / JPEG / SVG 图片导入**与**原生 DLL 扩展**。
 
 ![主界面](docs/01-main.png)
 
 > 目标平台：Windows 10 / 11（x64）。使用 Visual Studio 的 C++ 工具链构建。
+
+---
+
+## v1.1.0 更新（2026-12-20）
+
+- **对外功能性接口（扩展 API）**：改为面向“给编辑器加功能”的**原生 DLL 扩展**，不再保留未完成的 CLI JSON 自动化方向（`external_api` / `--api` 已移除）。扩展可注册命令、快捷键与 Hook，出现在工具栏「扩展」下拉、节点/画布右键「扩展」子菜单和快捷键中，并通过宿主函数表按 `nodeId/linkId` 读写文档。
+- **独立源文件**：新增 `src/extension_api.h`（公开纯 C ABI 1.0）、`src/extension_host.h` 和 `src/extension_api.cpp`；加载、注册、Hook、事务、菜单、文档桥、日志全部集中在此，现有源文件只保留少量 `ExtensionHost_*` 调用点。作者指南见 [docs/extension-api.md](docs/extension-api.md)。
+- **修复**：PNG 导出时自由连线的曲线/箭头/备注改用导出视图坐标（不再与节点/树边错位）；箭头尖端固定在目标节点边框，导出可见；缩小时备注随缩放比例缩小，过小（<7px）自动隐藏，不再乱飘；复制粘贴/`Ctrl+D` 完整保留图片节点、拖动偏移与分支曲度。
+- **体积门禁**：`build.ps1` 构建后检查主 exe ≤ 1,000,000 字节（实测约 837 KB）；扩展 DLL 独立计算，不计入主 exe。版本保持 1.1.0。
+
+---
+
+### 图片导入（v1.1.0）
+
+- **导入图片**：支持 `.png`、`.jpg` / `.jpeg`、`.svg`。导入后生成**图片节点**，挂在当前选中节点下（未选中则挂到根节点）；可拖拽文件到窗口，或按 `Ctrl+Shift+I` / 工具栏图片按钮 / 右键「导入图片…」。
+- **图片持久化**：PNG/JPEG/SVG 统一转成内嵌 PNG Base64 存入 JSON 的节点 `image` 对象；文件移动或拷贝导图后图片不丢失，导出 PNG 时一并渲染。
+- **SVG 光栅化**：由 Direct2D SVG（`ID2D1SvgDocument`）渲染，支持渐变、路径、圆角等；`<text>` 由模块内的 GDI+ 叠加层绘制（常见 x/y、font-size、fill、text-anchor、粗体）。
+- **独立 API 模块**：新增 `src/image_api.cpp`（及配套 `src/image_api.h`），集中管理 GDI+、Direct2D、Base64、解码缓存与绘制；其它源文件只保留最少的接入点（命令、节点字段、布局、绘制、JSON 和构建清单）。
+- 版本信息、清单与文档升级为 v1.1.0；新增 `samples/import-sample.svg` 与 `samples/import-sample.png` 可直接测试导入。
 
 ---
 
@@ -19,12 +38,13 @@
 | **多中心主题** | 一张图内可有多个并列中心主题：在中心上按 `Enter` 或 `Ctrl+Shift+N` 新建，`Ctrl+Shift+M` 把任意分支升级为中心；**拖动中心主题可整体移动**（整棵子树跟随），右键「重置节点位置」恢复自动排列；各中心默认纵向排列、互不重叠，至少保留一个；JSON 以 `centers` 数组保存 |
 | **自由连线（箭头 + 备注）** | 按 `L` 进入连线模式，依次点击起点、终点即可在**任意两个节点**之间创建带箭头的曲线（可跨分支、跨中心）；按 `F2` / 双击编辑箭头备注，`Del` 删除，`Ctrl+Shift+C` 换颜色；**选中箭头或节点后，两端各出现一个切线手柄，拖动即可调整曲度**（上下级分支连线同样支持），双击手柄或右键可恢复自动曲线；曲线自动绕开节点，备注自动避让节点并错开位置 |
 | **视图缩放** | `Ctrl+滚轮` 以光标为中心缩放（15%–400%）、`+/-` 按钮、`100%`、适应窗口、拖动空白处/中键平移、`Ctrl+0`、`Ctrl+1`、`Ctrl+L` 居中；缩放与平移动画过渡 |
-| **导入导出** | 导出 2× 高清 PNG（144 DPI，自动裁切留白，超宽图自动限幅）、`Ctrl+Shift+E` 复制为图片到剪贴板；JSON 保存 / 打开 / 拖拽文件打开，UTF-8 编码，带格式校验与错误提示 |
+| **导入导出** | **导入 PNG / JPEG / SVG 图片为图片节点**（`Ctrl+Shift+I`、工具栏按钮、右键菜单或拖拽文件到窗口；图片内嵌到 JSON）；导出 2× 高清 PNG（144 DPI，自动裁切留白，超宽图自动限幅）、`Ctrl+Shift+E` 复制为图片到剪贴板；JSON 保存 / 打开 / 拖拽文件打开，UTF-8 编码，带格式校验与错误提示 |
 | **快捷键** | 全套键盘操作，`F1` 打开快捷键面板，工具栏悬停提示，底部状态栏常驻常用键位 |
 | **搜索定位** | `Ctrl+F` 聚焦搜索框，边输入边高亮 / 淡化非匹配节点，右上角显示 `1/3` 计数；`Enter`/`F3` 下一个、`Shift+F3` 上一个；自动展开折叠的祖先并居中显示；`Esc` 清除 |
 | **撤销 / 重做** | 快照式撤销栈（150 步），覆盖编辑、增删、移动、折叠、粘贴、配色、连线、中心主题、恢复版本等全部文档变更；`Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z`，工具栏按钮显示具体操作名 |
 | **小地图** | 右下角浮层，实时映射全图缩略图 + 当前视口矩形，点击/拖动直接跳转；`Ctrl+M` 开关 |
 | **历史版本** | 每次保存自动生成快照，也可手动「保存快照」；侧边面板按时间倒序列出（时间、标签、节点数），一键恢复 / 删除；恢复本身可撤销；另有每 45 秒自动恢复文件（异常退出后可找回） |
+| **扩展功能（v1.1.0）** | 原生 DLL 扩展可注册命令（含快捷键）、订阅 9 个 Hook，并在工具栏「扩展」下拉与节点/画布右键「扩展」子菜单中出现；通过宿主函数表按 ID 读写文档，扩展写入自动并入一条撤销记录，失败/异常会回滚并隔离；支持 `--extensions-dir`、`--no-extensions`。**原生 DLL 无沙箱，只安装可信扩展**；不支持热卸载或自定义渲染/主题 |
 
 附加：高 DPI 适配（Per-Monitor V2）、原生任务栏图标与版本信息、拖拽 `.json` 打开、未保存更改关闭确认、Toast 提示、空文档引导、最近一次视图刻度随文件保存。
 
@@ -38,7 +58,7 @@
 build\MindMapC.E.V.exe
 ```
 
-或双击 `run.bat`。程序已静态链接运行库，只需系统自带的 `user32/gdi32/gdiplus/shell32/comdlg32`。
+或双击 `run.bat`。程序已静态链接运行库，只需系统自带的 `user32/gdi32/gdiplus/shell32/comdlg32`；SVG 导入额外使用系统自带的 Direct2D / Direct3D 11（Windows 10 1703+）。
 
 ### 自行构建
 
@@ -46,7 +66,7 @@ build\MindMapC.E.V.exe
 
 ```bat
 build.bat      :: 自动定位 vcvars64，编译资源 + 主程序 + 自测程序
-test.bat       :: 运行 94 项单元自测
+test.bat       :: 运行 100 项单元自测
 run.bat        :: 启动
 ```
 
@@ -152,7 +172,32 @@ build\selftest.exe         单元自测（控制台）
 - **保存 / 打开 JSON**：`Ctrl+S` / `Ctrl+O`，支持中文路径与文件拖放。
 - 文件格式不合法时会给出具体错误（含字符位置），不会破坏当前文档。
 
+### 8. 导入图片（v1.1.0）
+
+- 支持 `.png`、`.jpg` / `.jpeg`、`.svg`。入口：工具栏图片按钮、右键「导入图片…」、`Ctrl+Shift+I`，或把图片文件直接拖进窗口。
+- 导入后生成一个**图片节点**：作为当前选中节点的子节点；没有选中节点时挂到根节点。图片节点显示图片 + 文件名说明（说明文字可用 `F2` 修改）。
+- 图片节点与普通节点一样可以拖动、连接、复制 / 粘贴、删除、折叠；可用「设为中心主题」升级为中心，也可在图片节点下继续添加子节点。
+- PNG / JPEG 原样解码后统一转成 PNG；SVG 由 Direct2D 光栅化（最大边 1024px）并叠加 `<text>` 基础文字，导入后与位图一样内嵌为 PNG Base64，因此移动 JSON 文件不会丢图。
+- 拖动图片文件到窗口会直接导入；未知格式会给出提示。重复导入会创建新的图片节点。
+- 示例文件：[samples/import-sample.svg](samples/import-sample.svg)、[samples/import-sample.png](samples/import-sample.png)。
+
+![导入图片节点](docs/09-image-import.png)
+
 ![导出 PNG 示例](docs/06-export-sample.png)
+
+### 9. 扩展功能（v1.1.0）
+
+- **安装**：把扩展 DLL 放到 `%LOCALAPPDATA%\MindMapBuilder\extensions\`（或主程序旁 `extensions\`），启动后自动加载；也可用 `--extensions-dir <目录>` 只加载指定目录，`--no-extensions` 完全禁用。**不建议热替换；替换/删除 DLL 后重启生效。**
+- **使用**：扩展命令出现在工具栏末尾「扩展」下拉和节点/画布右键「扩展」子菜单；带快捷键的命令（如示例 `Ctrl+Shift+U`）可直接按键触发。扩展写文档会自动合并为一条撤销记录，`Ctrl+Z` 可整体撤销。
+- **示例**：`samples/extensions/auto_number/auto_number.cpp`（给选中节点的直接子节点编号）。
+  ```bat
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-extensions.ps1
+  build\MindMapC.E.V.exe --demo --extensions-dir build\ext-demo
+  ```
+  命令行自动验证：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test-extensions.ps1`。
+- **开发**：扩展源码只 `#include "extension_api.h"` 并导出 `MindMapExt_GetModule`；公开 ABI（1.0）与已实现/未实现 API 见 [docs/extension-api.md](docs/extension-api.md)，设计稿见 [docs/extension-api-design.md](docs/extension-api-design.md)，审计报告见 [docs/extension-api-audit.md](docs/extension-api-audit.md)。
+- **安全与边界**：扩展是**进程内原生 DLL、无沙箱、与编辑器同权限**，只安装可信扩展；扩展回调和入口异常会被捕获并隔离该模块，但访问冲突等硬崩溃仍可能终止进程。v1 不支持自定义节点绘制/主题/布局、扩展间调用、热卸载；文档绑定的扩展元数据暂未提供（`extdata` 仅适合私有设置，不能存节点属性）。
+- 扩展日志：`%LOCALAPPDATA%\MindMapBuilder\extensions.log`（不记录文档内容）。
 
 ---
 
@@ -170,6 +215,7 @@ build\selftest.exe         单元自测（控制台）
 | | `Ctrl+Shift+S` | 另存为 |
 | | `Ctrl+E` | 导出 PNG |
 | | `Ctrl+Shift+E` | 复制为图片 |
+| | `Ctrl+Shift+I` | 导入 PNG/JPEG/SVG 图片 |
 | 编辑 | `Ctrl+Z` | 撤销 |
 | | `Ctrl+Y` / `Ctrl+Shift+Z` | 重做 |
 | | `Ctrl+C` / `Ctrl+V` | 复制 / 粘贴分支 |
@@ -253,6 +299,7 @@ UTF-8，无 BOM；`centers` 数组描述多个中心主题，`links` 描述任�
 
 - `centers`：中心主题数组，每个元素与旧的 `root` 结构相同；任意节点都可带 `ox` / `oy`（手动拖动偏移，逻辑像素）；非中心节点还可带可选的 `edge` 对象（`t1x/t1y`、`t2x/t2y`，相对父子两端锚点的控制点偏移），用于保存上下级分支连线的曲度。读取时也兼容旧版的单个 `root`。
 - `links`：箭头数组，`from` / `to` 为节点 id，`label` 为备注，`color` 为 0–5 的颜色索引；端点缺失或自环的数据会被自动丢弃。可选 `curve` 保存手动曲度：`t1x/t1y` 是起点控制点相对起点的偏移，`t2x/t2y` 是终点控制点相对终点的偏移（逻辑像素）；没有该字段时使用自动避让曲线。
+- `image`（节点可选）：导入的图片节点会带 `name`（原始文件名）、`format`（`png` / `jpeg` / `svg`）、`w` / `h`（像素尺寸）和 `data`（统一转码后的 PNG Base64）。图片数据直接内嵌在 JSON 中，无需外部图片文件；没有该字段的节点按普通文字节点处理。
 - `id` 为文档内唯一整数；`color` 为分支配色索引；`collapsed` 控制分支折叠。
 - `format` 便于后续兼容演进；未知字段会被忽略。
 - 完整示例见 [`samples/demo-mindmap.json`](samples/demo-mindmap.json)。
@@ -269,15 +316,20 @@ src/
   render.cpp   GDI+ 渲染：画布/连线/节点/小地图/工具栏/历史面板/快捷键面板/导出
   app.cpp      窗口过程、鼠标键盘交互、内联编辑、命令分发、文件对话框、右键菜单
   main.cpp     入口、DPI、GDI+ 初始化、命令行（截图 / 冒烟 / 批量导出）、图标资源
-  selftest.cpp 94 项单元自测
+  image_api.h  图片导入 API 声明（PNG/JPEG/SVG、Base64、显示尺寸、绘制、缓存）
+  image_api.cpp 图片导入 API 实现：GDI+ 解码/PNG 编码、Direct2D SVG 光栅化、文字叠加、Base64、缓存与绘制
+  extension_api.h  公开扩展 ABI 1.0（纯 C；扩展作者唯一 include）
+  extension_host.h 宿主内部胶水声明（ExtensionHost_* 薄调用点）
+  extension_api.cpp 扩展宿主全部实现：DLL 加载/校验、命令/快捷键/Hook、菜单、文档桥、事务/回滚、日志
+  selftest.cpp 100 项单元自测
   app.manifest Per-Monitor V2 DPI、Common Controls v6、UTF-8 活动代码页
   app.rc       图标与版本信息
   app.ico      应用图标（多尺寸）
   app-256.png  图标源图
 build.bat / build.ps1 / run.bat / test.bat
-docs/          界面截图
-samples/       示例导图 JSON
-tools/         图标生成脚本（Pillow）
+docs/          界面截图 + 扩展 API 作者指南/设计稿/审计报告
+samples/       示例导图 JSON、图片导入样例（SVG / PNG）、扩展示例（auto_number）
+tools/         build-extensions.ps1（构建示例 DLL）、test-extensions.ps1（扩展自动验证）、make_icon.py
 ```
 
 ### 实现要点
@@ -290,6 +342,8 @@ tools/         图标生成脚本（Pillow）
   分支连线的控制点偏移存于子节点的 `edge`。两端切线手柄可直接拖动；未手动设置时使用自动避让/自动曲线。
 - **可写性探测**：历史版本库绑定数据目录时会实际写入并删除探针文件，若 `%LOCALAPPDATA%\MindMapBuilder` 不可写，
   自动回退到工作目录下的 `.mindmap-history`，避免受限环境丢失版本记录。
+- **图片导入 API**：`image_api.cpp` 集中封装 GDI+（PNG/JPEG 解码、PNG 编码、Base64、绘制与解码缓存）和 Direct2D（SVG 光栅化、`<text>` 基础叠加）；图片节点以 `image` 对象内嵌 PNG Base64，布局按图片比例限制最大显示尺寸。
+- **扩展 API**：`extension_api.cpp` 集中实现 DLL 加载/ABI 校验、命令/快捷键/Hook 注册与分发、工具栏/右键「扩展」菜单、按 id 的文档桥、隐式撤销事务与回滚、`post_to_ui` 队列、日志与失败隔离；核心仅保留少量 `ExtensionHost_*` 调用点。扩展 DLL 不计入主 exe 体积。
 - **渲染**：全部自绘（无 Win32 控件外观依赖），双缓冲 + GDI+ 抗锯齿；图标为矢量路径绘制，
   不依赖图标字体；文本按缩放比例实时创建缓存字体，缩放过小时自动隐藏文字以保证流畅。
 - **撤销**：保存文档 JSON 快照，天然覆盖任意结构变更，避免命令模式遗漏状态；撤销/重做会同时恢复选中节点。
@@ -302,14 +356,18 @@ tools/         图标生成脚本（Pillow）
 ## 七、测试与验证
 
 ```bat
-test.bat          :: 94 项单元测试：JSON、模型、布局、撤销、搜索、版本库、文件读写、多中心、连线
+test.bat          :: 100 项单元测试：JSON、模型、布局、撤销、搜索、版本库、文件读写、多中心、连线
 ```
 
 另外内置两条自动化链路（无需人工点击）：
 
 ```bat
-:: 真实交互冒烟：命令、内联编辑、撤销重做、搜索、复制粘贴、任意层级添加、升级/降级、Delete 删除、JSON 往返、PNG 导出、历史版本（73 项）
+:: 真实交互冒烟：命令、内联编辑、撤销重做、搜索、复制粘贴、任意层级添加、升级/降级、Delete 删除、JSON 往返、PNG 导出、历史版本、图片导入、CloneTree 字段保留（94 项）
 build\MindMapC.E.V.exe --smoke build\smoke
+
+:: 构建并验证示例扩展（DLL 独立于主 exe）
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-extensions.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\test-extensions.ps1
 
 :: 渲染截图（同时验证整条绘制链路）
 build\MindMapC.E.V.exe --demo --shot build\shot.png --size 1440x900
@@ -329,12 +387,17 @@ build\MindMapC.E.V.exe --demo --shot build\shot-history.png --panel history
 | `--size 1440x900` | 截图客户端尺寸 |
 | `--select-link` | 截图时选中第一条自由箭头（展示曲度手柄） |
 | `--select-node <文字>` | 截图时选中指定文字的节点（展示分支连线手柄） |
+| `--import-image <文件>` | 启动/截图前导入指定图片（PNG/JPEG/SVG），生成图片节点 |
+| `--zoom <比例>` | 启动/截图前设置缩放（如 `25` 或 `0.25`），用于低缩放验证 |
+| `--extensions-dir <目录>` | 只从该目录加载扩展（无界面测试模式允许显式加载） |
+| `--no-extensions` | 不加载任何扩展 |
+| `--run-ext-command <规范ID>` | 启动参数处理后执行扩展命令（可重复；如 `com.mindmapcev.example.autonumber:number-children`、`mm:edit.undo`），测试/开发用 |
 | `--smoke <目录>` | 跑冒烟测试，结果写入 `smoke-result.txt` |
 | `--save-json <文件>` | 以无界面方式保存 JSON |
 | `--export-png <文件>` | 以无界面方式导出 2× PNG |
 | `<文件.json>` | 启动时打开指定导图 |
 
-当前结果：单元测试 94/94 通过，冒烟测试 73/73 通过（含任意层级添加、升级/降级、Delete 删除、多中心主题、连线与备注、中心与普通节点拖动、撤销改父级、双击最近节点、连线曲度手柄、上下级分支连线曲度）。
+当前结果：单元测试 **100/100** 通过，冒烟测试 **94/94** 通过（新增：图片节点复制粘贴/`Ctrl+D` 保留图片与偏移/曲度、粘贴撤销）；示例扩展命令、整体撤销、失败回滚、保存前否决已通过 `tools/test-extensions.ps1` 验证；主 exe 实测约 **837 KB**（上限 1,000,000 字节，扩展 DLL 不计入）。
 
 ---
 
@@ -343,7 +406,12 @@ build\MindMapC.E.V.exe --demo --shot build\shot-history.png --panel history
 - 采用自动布局 + 手动拖动偏移：任何节点都可以自由拖动，但密集图中可能与相邻节点重叠；右键「重置节点位置（自动排列）」可恢复。多个中心默认纵向排列，中心之间不能互相嵌套（可用「升级 / 降级」调整普通节点层级）。
 - 双击空白处按**最近节点**判断归属；节点很密时可先放大视图再双击，或直接用 `Tab` / `Ctrl+Enter` 指定父节点。
 - 自由箭头与上下级分支连线都是三次贝塞尔曲线：默认走自动曲线；手动拖动两端切线手柄后改由你控制曲度，分支线不再自动避让节点。密集图中曲线与备注仍可能靠近，可重置曲度、改备注或换色来缓解。
-- 导入仅支持本程序的 JSON 格式（`format: 2`，兼容旧版单 `root` 文件）；图片仅导出 PNG（无 SVG / PDF）。
+- 导入支持本程序的 JSON 格式（`format: 2`，兼容旧版单 `root` 文件）以及 PNG / JPEG / SVG 图片；图片导出仍只有 PNG（无 SVG / PDF 导出）。
+- 图片内嵌在 JSON 中会使导图文件变大；SVG 导入时会以最大边 1024px 光栅化并转为 PNG，导入后不保留矢量可缩放性。SVG 支持常见形状、路径、渐变，`<text>` 由 GDI+ 叠加基础文字（x/y、字号、颜色、对齐、粗体）；`<g transform>` 内的文字、CSS 样式表、动画、滤镜、外部图片引用等高级特性不保证支持。
+- 图片节点按层级自动限制最大显示尺寸（中心 360×240、一级 250×170、更深 200×140 逻辑像素），暂不支持单独缩放或裁剪图片节点。
+- SVG 导入依赖系统 Direct2D / Direct3D 11（Windows 10 1703+）；旧系统或禁用显卡加速的环境可能导入失败并给出提示。
+- 扩展是**进程内原生 DLL**：无沙箱、无权限隔离，可访问当前用户可访问的文件/网络/进程；只安装可信 DLL。v1 不支持热卸载/热重载（替换或删除 DLL 后重启）、自定义节点绘制/主题/布局、扩展之间直接调用、扩展管理界面；`extdata` 仅适合私有设置，暂不支持随导图保存/撤销的扩展元数据。主工具栏在 900px 宽 + 150% DPI 下可能溢出（既有布局限制），扩展按钮位于末尾，窄窗时建议加宽窗口。
+- 不提供外部脚本 JSON API（v1.1.0 已移除未发布的 `--api` 方向）；扩展功能通过原生 DLL 接口提供，批处理可使用 `--save-json` / `--export-png` / `--import-image` 或直接读写 JSON。
 - 历史版本按文档路径归属，文件改名后会使用新的版本序列。
 - 超大地图（数千节点以上）在低缩放下仍会遍历所有节点，未做空间索引优化；连线避让检测为逐帧采样，节点与连线极多时开销会上升。
 - 撤销栈 150 步、每文档 120 个历史版本，均为固定上限。

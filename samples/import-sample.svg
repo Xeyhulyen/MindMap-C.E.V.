@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="220" viewBox="0 0 360 220">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eef4ff"/>
+      <stop offset="1" stop-color="#cfdcff"/>
+    </linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7b9cf2"/>
+      <stop offset="1" stop-color="#4a66c4"/>
+    </linearGradient>
+  </defs>
+  <rect width="360" height="220" rx="16" fill="url(#sky)"/>
+  <circle cx="278" cy="52" r="26" fill="#ffd166"/>
+  <path d="M14 190 L112 92 L162 144 L218 84 L346 190 Z" fill="url(#hill)"/>
+  <path d="M14 190 L112 92 L144 136 L104 160 L70 132 L40 164 Z" fill="#ffffff" opacity="0.92"/>
+  <path d="M196 190 L264 116 L346 190 Z" fill="#8aa6f7" opacity="0.9"/>
+  <rect x="0" y="190" width="360" height="30" fill="#3c5ab4"/>
+  <text x="22" y="34" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="22" font-weight="700" fill="#3b55a8">MindMapC.E.V.</text>
+  <text x="22" y="57" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="11" fill="#5b6f9e">SVG import · v1.1.0</text>
+</svg>
